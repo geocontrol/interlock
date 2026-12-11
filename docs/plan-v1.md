@@ -1,0 +1,46 @@
+# Plan: version 1, "names in, links out"
+
+*Draft, 11 December 2026. To agree before building.*
+
+## What it does
+```
+interlock project new <name>            # creates ~/.local/share/interlock/<name>/
+interlock add "<name>" [--type person|org] [--hint "trustee, museum"]
+interlock resolve                       # candidate matches from Wikidata and registers; you confirm each one
+interlock expand [--depth 1]            # pull the links of confirmed entities from each source
+interlock paths "<A>" "<B>"             # shortest paths, with evidence for each step
+interlock view                          # local graph viewer in the browser
+interlock export --ftm | --csv
+interlock project delete <name>         # deletes everything for the project (R1.1)
+```
+
+## Sources, in build order
+Each one is an adapter with the same shape: `search(name) -> candidates` and `links(entity_id) -> claims`.
+
+| # | Source | Search by | Links it gives | Access |
+|---|---|---|---|---|
+| 1 | Wikidata | name, with type and hint | board member, chair, employer, member of, owned by, parent, party | SPARQL; no key |
+| 2 | Companies House | officer and company search | appointments (director, secretary), people with significant control | API key (free, the user registers) |
+| 3 | Charity Commission | charity and trustee name | trustees and the other charities they're trustees of | API key (to check) |
+| 4 | Electoral Commission | donor and recipient name | donations and loans, with amount and date | API or CSV (to check) |
+| 5 | Parliament registers | MP or peer | registered interests: jobs, shareholdings, donations | Parliament APIs (to check) |
+
+API keys go in `~/.config/interlock/` or environment variables. They're never committed or logged.
+
+## Storage
+One SQLite file per project: `entities`, `identifiers` (QID, company number, officer ID, charity number), `claims` (subject, predicate, object, start, end, source, record ID or quote, retrieved, licence, confidence, review state), `reviews` (merges and claim decisions, append-only), `cache`. Claims map to FollowTheMoney types on export.
+
+## Viewer
+A local page served by `interlock view`: a graph (Cytoscape.js), filters by source, link type, date and confidence, an evidence panel for each link, and path highlighting. Unconfirmed links are drawn dashed.
+
+## Tests
+- A synthetic network ("Person A", "Example Holdings Ltd") with recorded, made-up API responses for every adapter.
+- Tests for resolve (no automatic merge on name alone), paths, project delete (nothing left behind), and export.
+- No live API calls in CI.
+
+## Out of scope for version 1
+Reading documents, the art and media setups, a hosted version, scheduled re-runs.
+
+## Before building
+- Check and record each source's licence and terms (`sources.md`).
+- Choose the stack: Python 3.12, `httpx`, `followthemoney`, SQLite, Typer for the CLI, and a static viewer page.

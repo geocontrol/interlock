@@ -8,5 +8,11 @@
 5. **Code licence: Apache 2.0.** Fetched data keeps its source's licence.
 6. **Working data stays outside the repo**, in `~/.local/share/interlock/`. Fixtures are synthetic.
 
+## 11 December 2026: the first version
+7. **First version: names in, links out.** The user types a list of people or organisations. It looks them up, builds a graph of claims, and shows a viewer with paths between names. Reading documents comes in version 2.
+8. **Sources in version 1: Wikidata, then Companies House, Charity Commission, Electoral Commission and the Parliament registers of interests.** Each source's licence is checked and recorded in `sources.md` before it's used.
+9. **Hand test case: a public art-world one,** such as the trustee board of a major public museum. Results stay local; nothing about the case is committed apart from a role-level description.
+10. **Kept separate from the 12 December Media Hack Day.** The focus there is iscc-match; ideas from the day are noted for later.
+
 ## Still to decide
 See the open questions in `brainstorm.md`.

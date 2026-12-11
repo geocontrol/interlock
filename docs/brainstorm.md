@@ -67,6 +67,7 @@ This is the hardest part. Risks and ideas:
 - **Reuse:** look at OrgGraph's data model and graph screens for ideas. Look at iscc-match for packaging and CLI layout.
 
 ## Open questions
+*Questions 3, 4, 5 and the test case in 1 were answered on 11 December; see `decisions.md` 7–10 and `plan-v1.md`.*
 1. **First test corpus.** Public, real-world and safe to commit references to? Or synthetic only, with real runs kept local? (Synthetic fixtures are required by rule; the question is what we test against by hand.)
 2. **FtM or our own schema.** Try FtM first?
 3. **Which registers come first?** Suggestion: Wikidata, Companies House, then Charity Commission.

@@ -35,6 +35,7 @@ flowchart LR
 ## Documents
 - [docs/brainstorm.md](docs/brainstorm.md): ideas, open questions and options
 - [docs/decisions.md](docs/decisions.md): decisions so far
+- [docs/plan-v1.md](docs/plan-v1.md): plan for version 1, "names in, links out"
 - [docs/sources.md](docs/sources.md): data sources and their licences
 - [docs/retention.md](docs/retention.md): retention schedule
 
