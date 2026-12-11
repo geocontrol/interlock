@@ -1,6 +1,6 @@
 # Interlock
 
-**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. All five version 1 sources work: Wikidata, Companies House, the Charity Commission, the Parliament registers and the Electoral Commission (from an export you download). So does the graph viewer. The public art-world test case is next.
+**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. All five version 1 sources work: Wikidata, Companies House, the Charity Commission, the Parliament registers and the Electoral Commission (from an export you download). So does the graph viewer, and the first public art-world test case has been run (results stay local; see `docs/notes.md`).
 
 Interlock will take a set of documents, find the people and organisations in them (businesses, political parties, interest groups, charities, funders), and show how they connect, using public information. For example: *Person A sits on the board of Company B and also advises Company C, which funds Group D.*
 
@@ -56,6 +56,8 @@ interlock boards                           # people with board or leadership rol
 interlock claims "Person A"                # every link, with source and record ID
 interlock claim reject 12 --reason "different person"
 interlock log                              # who decided what, and when
+interlock expand --all -s electoral-commission  # check every company in the project against the donations register
+interlock boards --current                 # people on 2+ boards, counting only seats that haven't ended
 interlock view                             # the graph in your browser: filters, evidence, paths
 interlock view --export graph.html         # one self-contained page (holds personal data)
 interlock export ./out                     # entities.csv and claims.csv

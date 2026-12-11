@@ -121,3 +121,50 @@ def test_cli_dataset_and_multi_pick(export, interlock_home):
 def test_reserved_project_name(interlock_home):
     out = CliRunner().invoke(app, ["project", "new", "datasets"])
     assert out.exit_code == 1 and "reserved" in out.output
+
+
+def test_search_matches_whole_words(ec):
+    assert ec.search("Hold", type="org") == []  # not inside "Holdings"
+    assert [c.ref.value for c in ec.search("example holdings", type="org")] == ["1001"]
+
+
+def test_company_number_leads_to_donor_ids(ec):
+    refs = ec.same_as(Ref("ch-company", "09000001", "Example Holdings Ltd", "org"))
+    assert [r.value for r in refs] == ["1001"] and refs[0].scheme == "ec-donor"
+    assert ec.links(Ref("ch-company", "09000001", "Example Holdings Ltd", "org")) == []
+    assert ec.same_as(Ref("ch-company", "00000000", "Nobody Ltd", "org")) == []
+
+
+def test_expand_follows_a_company_into_the_donations_register(ec, interlock_home, monkeypatch):
+    from interlock.cli import by_scheme
+    from interlock.store import Store
+
+    class FakeCH:
+        name, schemes, licence = "companies-house", ("ch-company",), "x"
+        def search(self, *a, **k): return []
+        def links(self, ref): return []
+
+    assert [s.name for s in by_scheme({"ch": FakeCH(), "ec": ec})["ch-company"]] == ["companies-house", "electoral-commission"]
+    monkeypatch.setattr("interlock.cli.make_sources", lambda store: {"companies-house": FakeCH(), "electoral-commission": ec})
+    r = CliRunner()
+    assert r.invoke(app, ["project", "new", "co"]).exit_code == 0
+    s = Store(paths.db_path("co"))
+    eid = s.add_entity("Example Holdings Ltd", "org")
+    s.confirm(eid, Ref("ch-company", "09000001", "Example Holdings Ltd", "org"))
+    s.close()
+    out = r.invoke(app, ["expand"])
+    assert out.exit_code == 0, out.output
+    assert "1 links from electoral-commission" in out.output  # via the donor ID found by company number
+    s = Store(paths.db_path("co"))
+    assert ("ec-donor", "1001") in s.identifiers(eid)
+    assert [c["predicate"] for c in s.claims()] == ["donated_to"]
+    s.close()
+
+
+def test_resolve_retries_without_middle_names(export, interlock_home):
+    r = CliRunner()
+    r.invoke(app, ["dataset", "add", "electoral-commission", str(export)])
+    r.invoke(app, ["project", "new", "mid"])
+    r.invoke(app, ["add", "Person Middle A", "--type", "person"])
+    out = r.invoke(app, ["resolve", "-s", "electoral-commission"], input="s\n")
+    assert "searched as “Person A”" in out.output and "ec-donor:1002" in out.output

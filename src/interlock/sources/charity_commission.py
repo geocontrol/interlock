@@ -60,6 +60,10 @@ def _company_number(reg: str) -> str:
     return reg.zfill(8) if reg.isdigit() else reg
 
 
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.casefold().replace("&", " and ").replace("'", "")))
+
+
 class CharityCommission:
     name = "charity-commission"
     schemes = ("cc-charity", "cc-trustee")
@@ -79,8 +83,13 @@ class CharityCommission:
             rows = self._get(f"/searchCharityName/{quote(name, safe='')}")
         except NotFound:
             return []
+        # The register matches inside words ("Tate" finds "estate"), so keep only names
+        # that hold every searched word as a whole word.
+        wanted = _words(name)
         refs = []
         for r in rows or []:
+            if not wanted <= _words(r.get("charity_name", "")):
+                continue
             status = STATUS.get(r.get("reg_status"), r.get("reg_status") or "")
             when = (f"removed {_date(r.get('date_of_removal'))}" if r.get("date_of_removal")
                     else f"registered {_date(r.get('date_of_registration'))}")

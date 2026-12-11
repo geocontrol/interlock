@@ -35,6 +35,10 @@ TRUSTEES = [
 ]
 ROUTES = {
     "/register/api/searchCharityName/Example%20Gallery": SEARCH,
+    "/register/api/searchCharityName/Tate": [
+        {"reg_charity_number": 1900101, "group_subsid_suffix": 0, "charity_name": "SAMPLE ESTATE CHARITY", "reg_status": "R"},
+        {"reg_charity_number": 1900102, "group_subsid_suffix": 0, "charity_name": "FRIENDS OF TATE EXAMPLE", "reg_status": "R"},
+    ],
     "/register/api/allcharitydetailsV2/1900001/0": DETAILS,
     "/register/api/charitytrusteeinformationV2/1900001/0": TRUSTEES,
 }
@@ -58,6 +62,11 @@ def test_search_finds_charities_and_linked_ones():
     assert cands[0].ref.scheme == "cc-charity"
     assert "registered 2001-05-01" in cands[0].ref.description
     assert "linked charity" in cands[1].ref.description
+
+
+def test_search_keeps_whole_word_matches_only():
+    cands = make().search("Tate", type="org")
+    assert [c.ref.value for c in cands] == ["1900102"]  # not "estate"
 
 
 def test_no_results_and_people_give_empty_lists():

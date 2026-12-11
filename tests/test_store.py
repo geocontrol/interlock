@@ -140,3 +140,19 @@ def test_entity_can_hold_two_ids_from_one_scheme(store):
     store.confirm(eid, Ref("ch-officer", "OFF-1", "Person A", "person"))
     store.confirm(eid, Ref("ch-officer", "OFF-2", "Person A", "person"))
     assert store.identifiers(eid) == [("ch-officer", "OFF-1"), ("ch-officer", "OFF-2")]
+
+
+def test_boards_leave_out_corporate_directors_and_ended_seats(store):
+    from fakes import FOUNDATION, GALLERY, MEDIA
+    from interlock.graph import shared_boards
+    from interlock.model import FoundClaim, Ref
+    agent = Ref("ch-officer", "CORP-1", "Example Secretarial Services Ltd", "org")
+    person = Ref("ch-officer", "OFF-9", "Person Z", "person")
+    def seat(who, org, n, end=None):
+        return FoundClaim(subject=who, predicate="director_of", object=org, source="companies-house",
+                          record_id=f"r{n}", licence="x", url="", end=end)
+    store.add_claims([seat(agent, GALLERY, 1), seat(agent, MEDIA, 2), seat(agent, FOUNDATION, 3),
+                      seat(person, GALLERY, 4), seat(person, MEDIA, 5, end="2019-01-01")])
+    assert [e["name"] for e, _ in shared_boards(store)] == ["Person Z"]
+    assert [e["name"] for e, _ in shared_boards(store, people_only=False)][0] == "Example Secretarial Services Ltd"
+    assert shared_boards(store, current=True) == []

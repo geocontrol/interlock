@@ -157,3 +157,43 @@ def test_view_export_writes_one_file(tmp_path):
     res = r.invoke(app, ["view", "--export", str(out)])
     assert res.exit_code == 0 and out.exists() and "personal data" in res.output
     assert "Person A" in out.read_text()
+
+
+def test_cached_lookups_dont_count_towards_the_cap(fake_source):
+    """A rerun walks through cached answers for free and carries on past them."""
+    from types import SimpleNamespace
+    from typer.testing import CliRunner
+    from interlock.cli import app
+    seen = set()
+    fake_source.http = SimpleNamespace(requests=0)
+    plain = fake_source.links
+
+    def links(ref):  # a network request only the first time each ID is asked for
+        if ref.value not in seen:
+            seen.add(ref.value)
+            fake_source.http.requests += 1
+        return plain(ref)
+    fake_source.links = links
+    r = CliRunner()
+    r.invoke(app, ["project", "new", "c"])
+    r.invoke(app, ["add", "Person A"])
+    r.invoke(app, ["resolve", "--pick", "1=Q9000001"])
+    first = r.invoke(app, ["expand", "--depth", "2", "--max-lookups", "2"])
+    assert "Stopped at 2 lookups" in first.output
+    second = r.invoke(app, ["expand", "--depth", "2", "--max-lookups", "2"])
+    assert "answered from the cache" in second.output or "Stopped" in second.output
+    assert len(seen) > 2  # the second run got further than the first
+
+
+def test_expand_all_starts_from_every_entity(fake_source):
+    from typer.testing import CliRunner
+    from interlock.cli import app
+    r = CliRunner()
+    r.invoke(app, ["project", "new", "all"])
+    r.invoke(app, ["add", "Person A"])
+    r.invoke(app, ["resolve", "--pick", "1=Q9000001"])
+    r.invoke(app, ["expand"])
+    before = len(fake_source.lookups)
+    out = r.invoke(app, ["expand", "--all"])
+    assert out.exit_code == 0
+    assert len(fake_source.lookups) - before > 1  # found entities were looked up too

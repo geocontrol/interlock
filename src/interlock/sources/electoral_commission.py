@@ -21,6 +21,7 @@ to Companies House by ID.
 from __future__ import annotations
 
 import csv
+import re
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -81,9 +82,15 @@ def _company_number(reg: str) -> str:
     return reg.zfill(8) if reg.isdigit() else reg
 
 
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", text.casefold().replace("&", " and ").replace("'", "")))
+
+
 class ElectoralCommission:
     name = "electoral-commission"
     schemes = ("ec-donor", "ec-entity")
+    # Also looked up when expanding a company: its number may appear in the register as a donor.
+    follows = ("ch-company",)
     licence = LICENCE
 
     def __init__(self, path: Path, top_donors: int = TOP_DONORS):
@@ -102,9 +109,12 @@ class ElectoralCommission:
                 self._rows = [r for r in reader if r.get("DonationAction", "") not in ("Returned", "Forfeited")]
             self._by_donor = defaultdict(list)
             self._by_entity = defaultdict(list)
+            self._by_company: dict[str, set[str]] = defaultdict(set)
             for r in self._rows:
                 if r["DonorId"]:
                     self._by_donor[r["DonorId"]].append(r)
+                    if r["DonorStatus"].lower() == "company" and r.get("CompanyRegistrationNumber", "").strip():
+                        self._by_company[_company_number(r["CompanyRegistrationNumber"])].add(r["DonorId"])
                 self._by_entity[r["RegulatedEntityId"]].append(r)
         return self._rows
 
@@ -133,20 +143,18 @@ class ElectoralCommission:
     # ---- search ------------------------------------------------------
     def search(self, name: str, type: str = "unknown", hint: str | None = None) -> list[Candidate]:
         self.rows  # load
-        words = [w for w in name.lower().split() if w]
+        words = _words(name)  # whole words, so "Tate" doesn't find "Estate"
         if not words:
             return []
         refs: list[tuple[Ref, int]] = []
         if type in ("person", "unknown", "org"):
             for did, rows in self._by_donor.items():
-                dn = rows[0]["DonorName"].lower()
-                if all(w in dn for w in words):
+                if words <= _words(rows[0]["DonorName"]):
                     base = self._donor_ref(rows[0])
                     refs.append((Ref(base.scheme, base.value, base.label, base.type,
                                      f"{base.description}, {self._summary(rows)}"), len(rows)))
         for eid, rows in self._by_entity.items():
-            en = rows[0]["RegulatedEntityName"].lower()
-            if all(w in en for w in words):
+            if words <= _words(rows[0]["RegulatedEntityName"]):
                 base = self._entity_ref(rows[0])
                 refs.append((Ref(base.scheme, base.value, base.label, base.type,
                                  f"receives donations: {base.description}, {self._summary(rows)}"), len(rows)))
@@ -156,9 +164,15 @@ class ElectoralCommission:
 
     # ---- links -------------------------------------------------------
     def same_as(self, ref: Ref) -> list[Ref]:
+        self.rows
+        if ref.scheme == "ch-company":
+            # Donor IDs whose donations give this company number: a match by ID, not by name.
+            ids = self._by_company.get(_company_number(ref.value), set())
+            return [Ref("ec-donor", d, self._by_donor[d][0]["DonorName"].strip(), "org",
+                        "donor ID from the Electoral Commission register, by company number")
+                    for d in sorted(ids)]
         if ref.scheme != "ec-donor":
             return []
-        self.rows
         numbers = {_company_number(r["CompanyRegistrationNumber"])
                    for r in self._by_donor.get(ref.value, [])
                    if r.get("CompanyRegistrationNumber", "").strip() and r["DonorStatus"].lower() == "company"}
@@ -168,6 +182,8 @@ class ElectoralCommission:
     def links(self, ref: Ref) -> list[FoundClaim]:
         self.warnings = []
         self.rows
+        if ref.scheme == "ch-company":
+            return []  # same_as gives the donor IDs; their donations are fetched as ec-donor
         if ref.scheme == "ec-donor":
             pairs = defaultdict(list)
             for r in self._by_donor.get(ref.value, []):

@@ -8,6 +8,31 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ## 11 December 2026
 
+### 15:37 · First art-world test case
+Run in the user's own data folder (project `art-case`); nothing about it is committed beyond this description. Anchors: a national arts academy that is a registered charity and a company, and a national museum group (Wikidata) with its trading company (Companies House). Two steps out.
+
+**Numbers**
+- 239 online lookups, about 7 minutes in all, most of it Wikidata. **1,509 entities, 2,043 links**: Companies House 1,932, Charity Commission 86, Wikidata 16, Electoral Commission 9.
+- 1,595 of 2,043 links have an end date: Companies House keeps resigned appointments.
+- **People on 2+ boards:** 129; **73 counting only current seats**. 19 people currently sit on 2+ charity boards.
+- **Same-person suggestions:** 60 (35 trustee-to-officer, 24 officer-to-officer, 1 trustee-to-Wikidata).
+- **Political money, by ID:** 9 companies in the graph are recorded as donors under their company number. They give to 6 recipients (3 of them individual politicians), 3 to 7 steps from the academy. All 9 have a director in the board network.
+- **By name only (suggestions, nothing recorded):** of 469 people, 19 share a first and last name with an individual donor and 3 with an MP or peer; 2 match both.
+- **The academy and the museum's trading company** are 4 steps apart, by 5 different paths, all through company directorships.
+
+**Problems found and fixed**
+1. **Companies acting as directors topped `boards`.** The top three, with 251, 126 and 116 appointments, were corporate-services companies. `boards` now lists people only (`--include-orgs` brings them back), and `--current` counts only seats that haven't ended.
+2. **Searches matched inside words.** The Charity Commission and the donations register both matched "Tate" in "estate". Both now match whole words.
+3. **Middle names hid matches.** Searching by full register name found 7 donors and 0 MPs or peers; first and last name found 19 and 3. `resolve` now retries a person by first and last name when the full name finds nothing.
+4. **Company donors weren't linked from the company side.** Only donor-to-company worked. Now `expand` also looks up each company number in the donations register (by ID). `expand --all -s electoral-commission` checks every company in a project in seconds: 1,010 checked in 6 s.
+5. **Reruns never got further.** Cached answers counted towards `--max-lookups`, so "run again" redid the same lookups. Only requests to online services count now.
+
+**Still open**
+- **The museum isn't joined to its own trading company.** Companies House names the museum's board of trustees as the controlling body, but that record and the museum's Wikidata entry are separate entities, and `duplicates` doesn't suggest them. Merging them is the user's call (`interlock merge`). Organisation suggestions only cover Parliament's free-text names so far.
+- **Wikidata is slow:** most of the run time. The 30-day cache makes reruns quick.
+- One officer ID had more than 250 appointments, a corporate secretary; the list stops at 250.
+- 80 tests.
+
 ### 15:18 · Graph viewer
 - **`interlock view`** serves the project's graph on 127.0.0.1 only, at a link with a random token; other paths return 404. No request logging, `no-store` caching and a content security policy that blocks outside requests.
 - **Cytoscape.js 3.30.2 (MIT) is bundled** in the package with its licence, so the page loads nothing from the internet. `view --export file.html` writes one self-contained page and records the export in the audit log.

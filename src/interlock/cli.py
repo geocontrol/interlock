@@ -10,7 +10,7 @@ import typer
 
 from . import paths
 from .export import export_csv
-from .graph import possible_duplicates, possible_org_duplicates, shared_boards, shortest_paths
+from .graph import name_key, possible_duplicates, possible_org_duplicates, shared_boards, shortest_paths
 from .model import ENTITY_TYPES, Ref
 from . import config
 from .sources import (CharityCommission, CompaniesHouse, ElectoralCommission, Http, Parliament,
@@ -53,8 +53,16 @@ def make_sources(store: Store) -> dict:
     return sources
 
 
-def by_scheme(sources: dict) -> dict:
-    return {scheme: src for src in sources.values() for scheme in src.schemes}
+def by_scheme(sources: dict) -> dict[str, list]:
+    """Sources to ask about each identifier scheme: the source that owns it, plus any
+    that follow it (the donations register follows company numbers)."""
+    out: dict[str, list] = {}
+    for src in sources.values():
+        for scheme in src.schemes:
+            out.setdefault(scheme, []).insert(0, src)
+        for scheme in getattr(src, "follows", ()):
+            out.setdefault(scheme, []).append(src)
+    return out
 
 
 def get_source(sources: dict, name: str):
@@ -309,11 +317,21 @@ def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: 
     for ent in todo:
         try:
             cands = src.search(ent["name"], ent["type"], ent["hint"])
+            # Registers often hold "Anna Smith" where another holds "Anna Maria Smith Dame":
+            # if a person's full name finds nothing, try first and last name only.
+            short = name_key(ent["name"]) if ent["type"] != "org" else None
+            note = ""
+            if not cands and short and " ".join(short) != ent["name"].lower():
+                cands = src.search(" ".join(short), ent["type"], ent["hint"])
+                if cands:
+                    note = f"  (nothing under the full name; searched as “{' '.join(short).title()}”)"
         except SourceError as e:
             fail(str(e))
         store.set_candidates(ent["id"], cands)
         typer.secho(f"\n#{ent['id']} {ent['name']}" + (f"  (hint: {ent['hint']})" if ent["hint"] else ""),
                     bold=True)
+        if note:
+            typer.echo(note)
         if not cands:
             typer.echo("  No candidates found.")
             continue
@@ -364,8 +382,12 @@ def merge(keep: str = typer.Argument(..., help="Entity to keep (name, ID or numb
 
 @app.command()
 def expand(depth: int = typer.Option(1, min=1, max=3, help="How many steps out to follow."),
-           max_lookups: int = typer.Option(50, help="Stop after this many source lookups."),
+           max_lookups: int = typer.Option(50, help="Stop after this many lookups that go to an online "
+                                                 "source (cached answers and local datasets don't count)."),
            only: Optional[str] = typer.Option(None, "--source", "-s", help="Only this source."),
+           everyone: bool = typer.Option(False, "--all", help="Start from every entity in the project, "
+                                         "not just the ones you confirmed. Best with -s, e.g. "
+                                         "`expand --all -s electoral-commission`."),
            project: Optional[str] = ProjectOpt):
     """Fetch known links for confirmed entities from each source."""
     store = open_store(project)
@@ -373,9 +395,12 @@ def expand(depth: int = typer.Option(1, min=1, max=3, help="How many steps out t
     if only:
         sources = {only: get_source(sources, only)}
     schemes = by_scheme(sources)
-    frontier = [e["id"] for e in store.entities("confirmed")]
-    done: set[tuple[int, str, str]] = set()
-    lookups = 0
+    frontier = [e["id"] for e in (store.entities() if everyone else store.entities("confirmed"))]
+    done: set[tuple[int, str, str, str]] = set()
+    lookups = cached = 0
+
+    def network() -> int:
+        return sum(getattr(getattr(src, "http", None), "requests", 0) for src in sources.values())
     for level in range(1, depth + 1):
         found_ids: list[int] = []
         for eid in frontier:
@@ -385,24 +410,31 @@ def expand(depth: int = typer.Option(1, min=1, max=3, help="How many steps out t
             # Identifiers can grow while we work (Wikidata may give a company number),
             # so keep going until every identifier of this entity has been looked up.
             while True:
-                todo = [(s, v) for s, v in store.identifiers(eid)
-                        if s in schemes and (eid, s, v) not in done]
+                todo = [(s, v, src) for s, v in store.identifiers(eid) for src in schemes.get(s, [])
+                        if (eid, s, v, src.name) not in done]
                 if not todo:
                     break
-                for scheme, value in todo:
-                    done.add((eid, scheme, value))
-                    src = schemes[scheme]
+                for scheme, value, src in todo:
+                    done.add((eid, scheme, value, src.name))
                     if lookups >= max_lookups:
                         typer.secho(f"Stopped at {max_lookups} lookups; run again or raise "
                                     "--max-lookups.", fg=typer.colors.YELLOW)
                         return
-                    lookups += 1
                     ref = Ref(scheme, value, ent["name"], ent["type"])
+                    before = network()
                     try:
                         found = src.links(ref)
                     except SourceError as e:
                         typer.secho(f"  {ent['name']}: {e}", fg=typer.colors.YELLOW)
                         continue
+                    finally:
+                        # Only requests to online services count towards the cap. Answers from
+                        # the cache or a local dataset are free, so a rerun carries on where
+                        # the last one stopped.
+                        if network() > before:
+                            lookups += 1
+                        else:
+                            cached += 1
                     for w in getattr(src, "warnings", []):
                         typer.secho(f"  warning: {w}", fg=typer.colors.YELLOW)
                     new_c, new_e = store.add_claims(found)
@@ -428,7 +460,7 @@ def expand(depth: int = typer.Option(1, min=1, max=3, help="How many steps out t
                             if rid is not None and rid != eid:
                                 found_ids.append(rid)
         frontier = list(dict.fromkeys(found_ids))
-    typer.echo(f"Done: {lookups} lookups.")
+    typer.echo(f"Done: {lookups} lookups" + (f", plus {cached} answered from the cache or a local dataset." if cached else "."))
 
 
 # ---- questions ---------------------------------------------------------
@@ -456,10 +488,13 @@ def paths_cmd(a: str, b: str,
 
 @app.command()
 def boards(min_orgs: int = typer.Option(2, help="Least number of organisations."),
+           current: bool = typer.Option(False, "--current", help="Only seats with no end date."),
+           include_orgs: bool = typer.Option(False, "--include-orgs",
+                                             help="Also list companies that act as directors."),
            project: Optional[str] = ProjectOpt):
     """People with board or leadership roles at several organisations."""
     store = open_store(project)
-    rows = shared_boards(store, min_orgs)
+    rows = shared_boards(store, min_orgs, people_only=not include_orgs, current=current)
     if not rows:
         typer.echo("No one found with that many board or leadership roles.")
     for person, orgs in rows:

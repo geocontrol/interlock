@@ -78,6 +78,7 @@ class Http:
         self.min_interval = min_interval
         self.clock = clock
         self._last = None
+        self.requests = 0  # network requests made (cache hits not counted)
 
     def _throttle(self) -> None:
         if self.min_interval and self._last is not None:
@@ -97,6 +98,7 @@ class Http:
         host = httpx.URL(url).host
         for attempt in range(self.max_retries + 1):
             self._throttle()
+            self.requests += 1
             try:
                 resp = self.client.get(url, params=params, headers=headers)
             except httpx.HTTPError as e:

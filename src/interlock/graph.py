@@ -63,17 +63,26 @@ def shortest_paths(store: Store, a: int, b: int, max_paths: int = 5, max_depth: 
     return paths
 
 
-def shared_boards(store: Store, min_orgs: int = 2) -> list[tuple[Row, list[str]]]:
-    """People linked to at least `min_orgs` organisations by a board or leadership role."""
+def shared_boards(store: Store, min_orgs: int = 2, people_only: bool = True,
+                  current: bool = False) -> list[tuple[Row, list[str]]]:
+    """People linked to at least `min_orgs` organisations by a board or leadership role.
+
+    Companies that act as directors for many others (corporate-services firms) are left
+    out unless `people_only` is False. With `current`, seats with an end date don't count.
+    """
     roles = {"board_member_of", "chair_of", "chief_executive_of", "director_of", "trustee_of"}
     seats: dict[int, set[str]] = defaultdict(set)
     for c in store.claims():
-        if c["predicate"] in roles:
+        if c["predicate"] in roles and not (current and c["end"]):
             seats[c["subject_id"]].add(c["object_name"])
     out = []
     for pid, orgs in seats.items():
-        if len(orgs) >= min_orgs:
-            out.append((store.entity(pid), sorted(orgs)))
+        if len(orgs) < min_orgs:
+            continue
+        ent = store.entity(pid)
+        if people_only and ent["type"] == "org":
+            continue
+        out.append((ent, sorted(orgs)))
     return sorted(out, key=lambda x: (-len(x[1]), x[0]["name"]))
 
 
