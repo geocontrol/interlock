@@ -83,6 +83,7 @@ Tests use made-up people and organisations and never touch the network: `pytest`
 - A charity's company number comes from the register itself, so the same `expand` also fetches its board from Companies House. The same person then appears with a trustee ID and an officer ID: `interlock duplicates` suggests these pairs, and you confirm each with `merge`.
 
 ## Documents
+- [docs/notes.md](docs/notes.md): running notes, findings, and what's waiting on the user
 - [docs/brainstorm.md](docs/brainstorm.md): ideas, open questions and options
 - [docs/decisions.md](docs/decisions.md): decisions so far
 - [docs/plan-v1.md](docs/plan-v1.md): plan for version 1, "names in, links out"

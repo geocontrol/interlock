@@ -112,6 +112,7 @@ Every service keeps a **retention schedule** at `docs/retention.md`. Each data s
 ---
 
 ## After every round of work
+0. **Interlock:** add a dated entry to `docs/notes.md` (findings, numbers, what's waiting on the user; no names of real people). Update the project report page: its source is `~/TPM/interlock-report/index.html` (outside this repo), republished to the private artifact "Interlock project report".
 1. Commit the work, then `git push` if the repo has a remote. If the repo is public, nothing private goes in: no real personal data, no names of people who haven't agreed (use roles), and no secrets.
 2. Add a timestamped entry to `LOG.md` if this project keeps one (see the `progress-log` skill). Use the real clock time from `date +%H:%M`.
 3. Update the README "Status against the service rules" section if anything changed.

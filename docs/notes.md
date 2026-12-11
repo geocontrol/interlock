@@ -1,0 +1,81 @@
+# Project notes
+
+Running notes: what we tried, what we found, what's waiting. Newest first. Decisions go in `decisions.md`; this file holds the reasons and findings behind them.
+
+The project report page (a private artifact) summarises these notes. Its source is in `~/TPM/interlock-report/`, outside this repo.
+
+---
+
+## 11 December 2026
+
+### 14:26 · Report page, notes, and licence checks for the user
+- Started this notes file and the project report page.
+- Licence pages for three sources refuse automated fetching (403), so a person must read them in a browser. The checklist is under "Waiting on the user" below.
+
+### 14:22 · Charity Commission source
+- **Endpoints**, checked live and recorded by field name only:
+  - `/searchCharityName/{name}` returns 404 when nothing matches.
+  - `/allcharitydetailsV2/{number}/{suffix}`
+  - `/charitytrusteeinformationV2/{number}/{suffix}`
+  - The key goes in the `Ocp-Apim-Subscription-Key` header.
+- **Trustee IDs are shared across charities.** The trustee endpoint returns one row per trustee and other charity that trustee sits on. The same `trustee_id` appears in both charities' lists. So boards link by ID, without matching names.
+- **Each charity record gives its company number** (`charity_co_reg_number`). That links the charity to Companies House by ID, so one `expand` pulls both boards.
+- **There's no search by trustee name.** People are reached through their charities.
+- **Exempt charities aren't on the register.** That covers most national museums and many universities. Their boards need another source, such as gov.uk public appointment lists (to explore).
+- **Live test on one registered arts charity** (4 seconds, 2 lookups):
+  - Charity Commission: 20 trustee links.
+  - Companies House: 159 directorships and 6 secretary roles.
+  - The new `duplicates` command suggested 31 pairs: 16 trustee-to-officer and 15 officer-to-officer.
+  - The data was deleted afterwards.
+
+### 14:16 · Companies House source and merging
+- **Endpoints used:**
+  - Officer and company search
+  - `/officers/{id}/appointments`
+  - `/company/{n}`, `/company/{n}/officers` and `/company/{n}/persons-with-significant-control`
+- **One person can have several officer IDs.** People with significant control have no ID that works across companies. Both are left for a person to merge.
+- **Wikidata records Companies House IDs** in P2622 (company) and P5297 (officer). Interlock attaches them to the entity by ID. If another entity already holds the ID, it's flagged, never merged automatically.
+- **Live test from one arts trading company** (two steps out, 15 lookups, 10 seconds):
+  - 188 links: 178 directorships, 8 secretary roles, 1 significant-control record and 1 membership.
+  - 11 people or organisations with board roles at two or more organisations.
+  - The data was deleted afterwards.
+- **The key file was readable by other users.** Interlock now warns about this whenever the file is read.
+
+### 13:46 · Core and Wikidata source
+- **The query service is slow and erratic.** A one-line query took 19 seconds, and the combined query timed out at 60 seconds. Rewritten to use:
+  - the Action API (`wbsearchentities`, `wbgetentities`) for most lookups
+  - one small SPARQL query per property, only for links pointing at an entity
+  - The live lookup now takes about 25 seconds.
+- **Museums "own" their artworks** through P127. 110 of one museum group's 115 links were paintings. Anything with a creator, inventory number, collection or material (P170, P217, P195, P186) is now skipped, with a warning showing the count.
+- **Wikidata records no board members** for that museum group. That's thin coverage for trustees, and it's why the UK registers matter.
+
+### 13:28 · Project started
+- Name, scope and the first-version plan are in `decisions.md` (items 1–10).
+
+---
+
+## Waiting on the user
+
+### Licence checks to do in a browser
+The automated check couldn't read these pages. For each one, note the licence name and version, any attribution wording, and any limits on reuse or automated use.
+
+1. **Electoral Commission: donations and loans.** Start at https://search.electoralcommission.org.uk/ (the page exists but refused automated fetching).
+   - Look for the footer links "Copyright", "Terms" or "Using our data" on the search site or on electoralcommission.org.uk.
+   - Find out: is the data under the Open Government Licence v3.0? Is there an export (CSV) or API, and does it have terms of use? Are there any limits on reusing donor names?
+2. **Open Parliament Licence.** https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/ (exists; refused automated fetching).
+   - Find out: the version (probably v3.0) and the exact attribution sentence it asks for.
+3. **Register of Members' Financial Interests API.** https://interests-api.parliament.uk/ (readable, but it states no licence).
+   - Look for a "Terms", "Licence" or "Copyright" link, or a licence field in its OpenAPI specification (linked from the page).
+   - Find out: does the Open Parliament Licence cover this API? Are there rate limits?
+4. **Lords' interests.** https://members-api.parliament.uk/ (readable; no Lords interests endpoint listed on the front page).
+   - Look in its OpenAPI specification for anything named "RegisteredInterests" or "Interests".
+   - Find out: is there an API for the Register of Lords' Interests, or only a web page?
+5. **Companies House reuse licence** (optional; we already use the API).
+   - Look for "Terms and conditions" in the footer of https://developer.company-information.service.gov.uk/, and the gov.uk guidance page called "Companies House data products".
+   - Find out: is the API data under the Open Government Licence, and what attribution does it ask for?
+6. **Charity Commission bulk download** (optional; we use the API, which is OGL v3.0).
+   - https://register-of-charities.charitycommission.gov.uk/en/register/full-register-download (exists; refused automated fetching).
+   - Find out: is it also under OGL v3.0?
+
+### Other
+- Run `chmod 600 ~/.config/interlock/config.yml`.
