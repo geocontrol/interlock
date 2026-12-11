@@ -1,0 +1,100 @@
+from typer.testing import CliRunner
+
+from interlock.cli import app
+
+runner = CliRunner()
+
+
+def run(*args, input=None):
+    result = runner.invoke(app, list(args), input=input)
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def setup_project():
+    run("project", "new", "demo")
+    run("add", "Person A", "--type", "person", "--hint", "trustee")
+    run("add", "Person B", "--type", "person")
+
+
+def test_full_flow(fake_source, interlock_home, tmp_path):
+    setup_project()
+    out = run("resolve", input="1\n1\n")
+    assert "Confirmed #1 = wikidata:Q9000001" in out
+    out = run("expand", "--depth", "2")
+    assert "new claims" in out
+
+    out = run("paths", "Person A", "Person B")
+    assert "1 shortest path(s), 2 step(s)" in out
+    assert "Example Holdings Ltd" in out
+
+    out = run("paths", "Example Gallery Trust", "Sample Arts Foundation")
+    assert "4 step(s)" in out
+
+    out = run("boards")
+    assert "Person A (2)" in out and "Person B (2)" in out
+
+    out = run("export", str(tmp_path / "out"))
+    assert "6 entities and 5 claims" in out
+    assert (tmp_path / "out" / "claims.csv").read_text().count("\n") == 6
+
+    out = run("project", "delete", "demo", "--yes")
+    assert "Deleted 'demo'" in out
+    assert str((tmp_path / "out").resolve()) in out  # reminds about the export
+    assert not (interlock_home / "demo").exists()
+
+
+def test_resolve_can_say_none_or_skip(fake_source):
+    setup_project()
+    out = run("resolve", input="n\ns\n")
+    assert "no match" in out and "Skipped" in out
+    out = run("list")
+    assert "no_match" in out and "pending" in out
+
+
+def test_ambiguous_name_needs_a_number(fake_source):
+    run("project", "new", "demo")
+    run("add", "Person A")
+    run("add", "Person A")
+    result = runner.invoke(app, ["paths", "Person A", "Person B"])
+    assert result.exit_code == 1
+    assert "more than one entity" in result.output
+
+
+def test_min_confidence_filters_paths(fake_source):
+    setup_project()
+    run("resolve", input="1\n1\n")
+    run("expand", "--depth", "2")
+    run("add", "Example Media Group", "--type", "org")
+    out = run("paths", "Q9000002", "Q9000104")
+    assert "2 step(s)" in out
+    out = run("paths", "Q9000002", "Q9000104", "--min-confidence", "medium")
+    assert "No path" in out
+
+
+def test_rejecting_a_claim_breaks_the_path_and_is_logged(fake_source):
+    setup_project()
+    run("resolve", input="1\n1\n")
+    run("expand")
+    claims_out = run("claims", "Person B")
+    cid = [line for line in claims_out.splitlines() if "board_member_of" in line][0].rsplit("#", 1)[1]
+    run("claim", "reject", cid, "--reason", "test")
+    assert "No path" in run("paths", "Person A", "Person B")
+    assert "review_claim" in run("log")
+
+
+def test_pick_option_non_interactive(fake_source):
+    setup_project()
+    out = run("resolve", "--pick", "1=Q9000009")
+    assert "#1 Person A = wikidata:Q9000009" in out
+
+
+def test_no_project_gives_clear_error():
+    result = runner.invoke(app, ["list"])
+    assert result.exit_code == 1
+    assert "No project selected" in result.output
+
+
+def test_bad_project_name():
+    result = runner.invoke(app, ["project", "new", "../escape"])
+    assert result.exit_code == 1

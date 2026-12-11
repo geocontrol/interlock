@@ -1,6 +1,10 @@
 # Plan: version 1, "names in, links out"
 
-*Draft, 11 December 2026. To agree before building.*
+*11 December 2026. Agreed; building on `feature/v1-core`.*
+
+**Progress (13:45, 11 December):**
+- Done: projects, add, resolve (interactive and `--pick`), expand, paths, boards, claims, claim confirm/reject, log, CSV export, project delete. Wikidata source. 24 tests. CI.
+- Next: Companies House, Charity Commission, Electoral Commission, the Parliament registers, the viewer, FtM export, erasing a single entity.
 
 ## What it does
 ```

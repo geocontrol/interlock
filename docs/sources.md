@@ -1,18 +1,18 @@
 # Data sources and licences
 
-*Draft, 11 December 2026. Check every licence against the source's own terms before first use and record the date checked. "To check" means not yet confirmed.*
+*11 December 2026. Check every licence against the source's own terms before first use and record the date checked. "To check" means not yet confirmed. Some official pages refuse automated fetching (marked 403); those need checking by hand in a browser.*
 
 **No scraping.** Only APIs, bulk downloads and documents the user supplies.
 
 | Source | What it gives | Access | Licence | Checked | Fit |
 |---|---|---|---|---|---|
-| **Wikidata** | People, organisations, positions, board seats, ownership, party membership; stable IDs (QIDs) | SPARQL endpoint, API, dumps | CC0 | to check | Core: the main way to match names to IDs |
-| **Companies House** (UK) | Company officers and directors, appointment history, people with significant control (PSC) | Free REST API (key needed), bulk files | To check (free reuse; terms on its site) | to check | Core for UK business links |
+| **Wikidata** | People, organisations, positions, board seats, ownership, party membership; stable IDs (QIDs) | Action API (`wbsearchentities`, `wbgetentities`), SPARQL endpoint, dumps | **CC0 1.0** for structured data (Wikidata:Licensing). Query service: 60 s per query, 5 parallel per IP, 429 with Retry-After | ✓ 11 Dec 2026 | Core: the main way to match names to IDs |
+| **Companies House** (UK) | Company officers and directors, appointment history, people with significant control (PSC) | Free REST API: key sent as HTTP Basic username with a blank password; create an application in the Developer Hub | Pages say "© Crown copyright" but don't name a licence; OGL not confirmed. Rate limit 600 requests per 5 minutes; persistent overuse can get an application banned | partial, 11 Dec 2026 | Core for UK business links |
 | **GLEIF** | Legal Entity Identifiers, parent and ultimate-parent companies | API, bulk files | CC0 | to check | Corporate ownership chains across countries |
-| **Charity Commission** (England and Wales) | Charities, trustees, income, linked charities | API, bulk register extract | OGL v3 (to check) | to check | Art: museum and gallery trustee boards |
-| **Electoral Commission** | Donations and loans to parties and candidates | Search site export, API | OGL v3 (to check) | to check | Media: political money |
-| **Register of Members' Financial Interests** (House of Commons) | MPs' jobs, donations, shareholdings, gifts | Parliament data API | Open Parliament Licence (to check) | to check | Media: political links |
-| **Register of Lords' Interests** | Peers' directorships, shareholdings | Parliament data API | Open Parliament Licence (to check) | to check | Media and art: many peers sit on arts boards |
+| **Charity Commission** (England and Wales) | Charities, trustees, income, linked charities | API (account and key from the Developer Hub), bulk register extract | **OGL v3.0** (Developer Hub terms v1.0, March 2021): acknowledge the source; don't use the logos; keys never in the source tree; personal data subject to UK GDPR. Bulk download page: 403 | ✓ API, 11 Dec 2026 | Art: museum and gallery trustee boards |
+| **Electoral Commission** | Donations and loans to parties and candidates | Search site export, API (to check) | To check: official site returned 403 to automated fetching | by hand | Media: political money |
+| **Register of Members' Financial Interests** (House of Commons) | MPs' jobs, donations, shareholdings, gifts | Interests API (interests-api.parliament.uk; OpenAPI spec) | Open Parliament Licence (to check: licence page returned 403; the API page states no licence) | by hand |  Media: political links |
+| **Register of Lords' Interests** | Peers' directorships, shareholdings | Members API (no Lords interests endpoint listed) | Open Parliament Licence (to check) | by hand | Media and art: many peers sit on arts boards |
 | **Ministerial meetings and gifts** (gov.uk transparency) | Who ministers met, gifts and hospitality | CSV downloads | OGL v3 (to check) | to check | Media: lobbying access |
 | **Register of Consultant Lobbyists** | Lobbying firms and their clients | Download | To check | to check | Media |
 | **360Giving GrantNav** | Grants made by UK funders, including arts funders | API, downloads | Varies by funder (mostly CC BY or CC0) | to check | Art: who funds whom |

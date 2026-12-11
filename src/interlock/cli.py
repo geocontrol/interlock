@@ -1,0 +1,361 @@
+"""Command-line interface: `interlock --help`."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+from typing import Optional
+
+import typer
+
+from . import paths
+from .export import export_csv
+from .graph import shared_boards, shortest_paths
+from .model import ENTITY_TYPES, Ref
+from .sources import Http, SourceError, Wikidata
+from .store import Store
+
+app = typer.Typer(help="Find people and organisations and show how they connect.",
+                  no_args_is_help=True)
+project_app = typer.Typer(help="Create, switch and delete projects.", no_args_is_help=True)
+claim_app = typer.Typer(help="Confirm or reject individual claims.", no_args_is_help=True)
+app.add_typer(project_app, name="project")
+app.add_typer(claim_app, name="claim")
+
+ProjectOpt = typer.Option(None, "--project", "-p", help="Project name (default: current).")
+
+
+def make_sources(store: Store) -> dict:
+    """Source adapters keyed by identifier scheme. Tests replace this."""
+    return {"wikidata": Wikidata(Http(store))}
+
+
+def fail(msg: str) -> None:
+    typer.secho(msg, fg=typer.colors.RED, err=True)
+    raise typer.Exit(1)
+
+
+def open_store(project: str | None) -> Store:
+    name = project or paths.get_current()
+    if not name:
+        fail("No project selected. Run `interlock project new <name>` first.")
+    try:
+        db = paths.db_path(name)
+    except ValueError as e:
+        fail(str(e))
+    if not db.exists():
+        fail(f"No project called '{name}'. See `interlock project list`.")
+    return Store(db)
+
+
+def pick_entity(store: Store, text: str):
+    rows = store.find_entities(text)
+    if not rows:
+        fail(f"Nothing matches '{text}'. Use a name, a source ID (like Q42) or an entity number.")
+    if len(rows) > 1:
+        listing = ", ".join(f"#{r['id']} {r['name']}" for r in rows)
+        fail(f"'{text}' matches more than one entity ({listing}). Use the number.")
+    return rows[0]
+
+
+def describe_claim(c) -> str:
+    when = ""
+    if c["start"] or c["end"]:
+        when = f" [{c['start'] or '?'} to {c['end'] or 'now'}]"
+    review = "" if c["review"] == "machine" else f" ({c['review']})"
+    return (f"{c['subject_name']} --{c['predicate']}--> {c['object_name']}{when}"
+            f"  · {c['source']} {c['record_id']} · {c['confidence']}{review} · #{c['id']}")
+
+
+# ---- projects ---------------------------------------------------------
+
+@project_app.command("new")
+def project_new(name: str):
+    """Create a project and make it current."""
+    try:
+        db = paths.db_path(name)
+    except ValueError as e:
+        fail(str(e))
+    if db.exists():
+        fail(f"Project '{name}' already exists.")
+    Store(db).close()
+    paths.set_current(name)
+    typer.echo(f"Created project '{name}' in {db.parent}")
+
+
+@project_app.command("use")
+def project_use(name: str):
+    """Make an existing project current."""
+    if not paths.db_path(name).exists():
+        fail(f"No project called '{name}'.")
+    paths.set_current(name)
+    typer.echo(f"Now using '{name}'.")
+
+
+@project_app.command("list")
+def project_list():
+    """List projects."""
+    home = paths.home()
+    current = paths.get_current()
+    names = sorted(p.parent.name for p in home.glob("*/interlock.db")) if home.exists() else []
+    if not names:
+        typer.echo("No projects yet.")
+    for n in names:
+        typer.echo(f"{'*' if n == current else ' '} {n}")
+
+
+@project_app.command("status")
+def project_status(project: Optional[str] = ProjectOpt):
+    """Counts for the current project."""
+    store = open_store(project)
+    for k, v in store.counts().items():
+        typer.echo(f"{k:12} {v}")
+    by_status = {}
+    for e in store.entities():
+        by_status[e["status"]] = by_status.get(e["status"], 0) + 1
+    typer.echo("entity status " + ", ".join(f"{k} {v}" for k, v in sorted(by_status.items())))
+
+
+@project_app.command("delete")
+def project_delete(name: str, yes: bool = typer.Option(False, "--yes", help="Don't ask.")):
+    """Delete a project and everything derived from it (rule 1.1)."""
+    try:
+        d = paths.project_dir(name)
+    except ValueError as e:
+        fail(str(e))
+    if not (d / "interlock.db").exists():
+        fail(f"No project called '{name}'.")
+    store = Store(d / "interlock.db")
+    counts, exports = store.counts(), store.exports()
+    store.close()
+    summary = ", ".join(f"{v} {k}" for k, v in counts.items())
+    if not yes and not typer.confirm(f"Delete '{name}' ({summary})? This can't be undone."):
+        raise typer.Exit(1)
+    shutil.rmtree(d)
+    if paths.get_current() == name:
+        paths.set_current(None)
+    typer.echo(f"Deleted '{name}': {summary}.")
+    if exports:
+        typer.secho("Exports written outside the project still exist; delete them yourself:",
+                    fg=typer.colors.YELLOW)
+        for p in exports:
+            typer.echo(f"  {p}")
+
+
+# ---- entities ---------------------------------------------------------
+
+@app.command()
+def add(names: list[str] = typer.Argument(..., help="One or more names."),
+        type: str = typer.Option("unknown", "--type", "-t", help="person, org or unknown"),
+        hint: Optional[str] = typer.Option(None, "--hint", help="Words that help matching, e.g. 'museum trustee'"),
+        project: Optional[str] = ProjectOpt):
+    """Add people or organisations to look up."""
+    if type not in ENTITY_TYPES:
+        fail(f"--type must be one of {', '.join(ENTITY_TYPES)}")
+    store = open_store(project)
+    for n in names:
+        eid = store.add_entity(n, type, hint)
+        typer.echo(f"#{eid} {n}")
+
+
+@app.command("list")
+def list_entities(status: Optional[str] = typer.Option(None, help="pending, confirmed, identified, no_match"),
+                  project: Optional[str] = ProjectOpt):
+    """List entities."""
+    store = open_store(project)
+    for e in store.entities(status):
+        ids = " ".join(f"{k}:{v}" for k, v in store.identifiers(e["id"]).items())
+        typer.echo(f"#{e['id']:<5} {e['name']:<40} {e['type']:<8} {e['status']:<10} {ids}")
+
+
+@app.command()
+def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: ENTITY=ID, e.g. 3=Q42"),
+            source: str = typer.Option("wikidata", help="Source to match against."),
+            project: Optional[str] = ProjectOpt):
+    """Match pending names to source IDs. You confirm every match."""
+    store = open_store(project)
+    src = make_sources(store).get(source)
+    if src is None:
+        fail(f"Unknown source '{source}'.")
+
+    if pick:
+        for p in pick:
+            ent_text, _, value = p.partition("=")
+            if not value:
+                fail(f"--pick needs ENTITY=ID, got '{p}'")
+            ent = pick_entity(store, ent_text)
+            cands = {c["value"]: c for c in store.candidates(ent["id"])}
+            c = cands.get(value)
+            ref = Ref(source, value, c["label"] if c else value, c["type"] if c else "unknown",
+                      c["description"] if c else "")
+            eid = store.confirm(ent["id"], ref, how="pick-option")
+            typer.echo(f"#{eid} {ent['name']} = {source}:{value}")
+        return
+
+    pending = store.entities("pending")
+    if not pending:
+        typer.echo("Nothing waiting to be matched.")
+        return
+    for ent in pending:
+        try:
+            cands = src.search(ent["name"], ent["type"], ent["hint"])
+        except SourceError as e:
+            fail(str(e))
+        store.set_candidates(ent["id"], cands)
+        typer.secho(f"\n#{ent['id']} {ent['name']}" + (f"  (hint: {ent['hint']})" if ent["hint"] else ""),
+                    bold=True)
+        if not cands:
+            typer.echo("  No candidates found.")
+            continue
+        rows = store.candidates(ent["id"])
+        for i, c in enumerate(rows, 1):
+            typer.echo(f"  {i}. {c['label']} ({c['value']}, {c['type']}): {c['description'] or 'no description'}")
+        answer = typer.prompt("  Pick a number, s to skip, n for none of these, q to stop",
+                              default="s").strip().lower()
+        if answer == "q":
+            break
+        if answer == "n":
+            store.mark_no_match(ent["id"])
+            typer.echo("  Marked: no match.")
+        elif answer.isdigit() and 1 <= int(answer) <= len(rows):
+            c = rows[int(answer) - 1]
+            ref = Ref(source, c["value"], c["label"], c["type"], c["description"] or "")
+            eid = store.confirm(ent["id"], ref, how="interactive")
+            typer.echo(f"  Confirmed #{eid} = {source}:{c['value']}")
+        else:
+            typer.echo("  Skipped.")
+
+
+@app.command()
+def expand(depth: int = typer.Option(1, min=1, max=3, help="How many steps out to follow."),
+           max_lookups: int = typer.Option(50, help="Stop after this many source lookups."),
+           project: Optional[str] = ProjectOpt):
+    """Fetch known links for confirmed entities from each source."""
+    store = open_store(project)
+    sources = make_sources(store)
+    frontier = [e["id"] for e in store.entities("confirmed")]
+    done: set[int] = set()
+    lookups = 0
+    for level in range(1, depth + 1):
+        found_ids: list[int] = []
+        for eid in frontier:
+            if eid in done:
+                continue
+            done.add(eid)
+            ent = store.entity(eid)
+            if ent is None:
+                continue
+            for scheme, value in store.identifiers(eid).items():
+                src = sources.get(scheme)
+                if src is None:
+                    continue
+                if lookups >= max_lookups:
+                    typer.secho(f"Stopped at {max_lookups} lookups; run again or raise --max-lookups.",
+                                fg=typer.colors.YELLOW)
+                    return
+                lookups += 1
+                try:
+                    found = src.links(Ref(scheme, value, ent["name"], ent["type"]))
+                except SourceError as e:
+                    typer.secho(f"  {ent['name']}: {e}", fg=typer.colors.YELLOW)
+                    continue
+                for w in getattr(src, "warnings", []):
+                    typer.secho(f"  warning: {w}", fg=typer.colors.YELLOW)
+                new_c, new_e = store.add_claims(found)
+                typer.echo(f"  [{level}] {ent['name']}: {len(found)} links from {scheme}"
+                           f" ({new_c} new claims, {new_e} new entities)")
+                for f in found:
+                    for ref in (f.subject, f.object):
+                        rid = store.entity_for_ref(ref)
+                        if rid is not None and rid not in done:
+                            found_ids.append(rid)
+        frontier = found_ids
+    typer.echo(f"Done: {lookups} lookups.")
+
+
+# ---- questions ---------------------------------------------------------
+
+@app.command("paths")
+def paths_cmd(a: str, b: str,
+              max_paths: int = typer.Option(5, help="Most paths to show."),
+              min_confidence: str = typer.Option("low", help="low, medium or high"),
+              project: Optional[str] = ProjectOpt):
+    """Who links A and B? Shortest paths, with the evidence for each step."""
+    store = open_store(project)
+    ea, eb = pick_entity(store, a), pick_entity(store, b)
+    found = shortest_paths(store, ea["id"], eb["id"], max_paths, min_confidence=min_confidence)
+    if not found:
+        typer.echo(f"No path between {ea['name']} and {eb['name']} in this project yet. Try `expand --depth 2`.")
+        return
+    typer.echo(f"{len(found)} shortest path(s), {len(found[0])} step(s):")
+    for i, path in enumerate(found, 1):
+        typer.secho(f"\nPath {i}", bold=True)
+        for c in path:
+            typer.echo(f"  {describe_claim(c)}")
+            if c["url"]:
+                typer.echo(f"      {c['url']}")
+
+
+@app.command()
+def boards(min_orgs: int = typer.Option(2, help="Least number of organisations."),
+           project: Optional[str] = ProjectOpt):
+    """People with board or leadership roles at several organisations."""
+    store = open_store(project)
+    rows = shared_boards(store, min_orgs)
+    if not rows:
+        typer.echo("No one found with that many board or leadership roles.")
+    for person, orgs in rows:
+        typer.echo(f"{person['name']} ({len(orgs)}): " + "; ".join(orgs))
+
+
+@app.command()
+def claims(entity: Optional[str] = typer.Argument(None, help="Only claims touching this entity."),
+           rejected: bool = typer.Option(False, help="Include rejected claims."),
+           project: Optional[str] = ProjectOpt):
+    """List claims with their sources."""
+    store = open_store(project)
+    eid = pick_entity(store, entity)["id"] if entity else None
+    for c in store.claims(include_rejected=rejected):
+        if eid is None or eid in (c["subject_id"], c["object_id"]):
+            typer.echo(describe_claim(c))
+
+
+@claim_app.command("confirm")
+def claim_confirm(claim_id: int, reason: Optional[str] = typer.Option(None),
+                  project: Optional[str] = ProjectOpt):
+    """Mark a claim as checked by a person."""
+    _review(project, claim_id, "confirmed", reason)
+
+
+@claim_app.command("reject")
+def claim_reject(claim_id: int, reason: Optional[str] = typer.Option(None),
+                 project: Optional[str] = ProjectOpt):
+    """Mark a claim as wrong. Rejected claims are hidden and left out of paths."""
+    _review(project, claim_id, "rejected", reason)
+
+
+def _review(project, claim_id, state, reason):
+    store = open_store(project)
+    try:
+        store.set_claim_review(claim_id, state, reason)
+    except KeyError:
+        fail(f"No claim #{claim_id}.")
+    typer.echo(f"Claim #{claim_id}: {state}.")
+
+
+@app.command()
+def log(project: Optional[str] = ProjectOpt):
+    """The project's review log: who decided what, and when."""
+    store = open_store(project)
+    for r in store.reviews():
+        target = f"{r['target_type']} #{r['target_id']}" if r["target_id"] else r["target_type"]
+        typer.echo(f"{r['at']}  {r['actor']}  {r['action']:<12} {target}  {r['detail']}")
+
+
+@app.command()
+def export(out: Path = typer.Argument(..., help="Folder to write to."),
+           project: Optional[str] = ProjectOpt):
+    """Export entities and claims as CSV (FollowTheMoney export to follow)."""
+    store = open_store(project)
+    counts = export_csv(store, out)
+    typer.echo(f"Wrote {counts['entities']} entities and {counts['claims']} claims to {out}")

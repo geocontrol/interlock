@@ -1,6 +1,6 @@
 # Interlock
 
-**Status: brainstorm. Nothing is built yet.**
+**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. The core and the Wikidata source work; the other registers and the viewer are next.
 
 Interlock will take a set of documents, find the people and organisations in them (businesses, political parties, interest groups, charities, funders), and show how they connect, using public information. For example: *Person A sits on the board of Company B and also advises Company C, which funds Group D.*
 
@@ -14,23 +14,50 @@ Both share one core engine, with a setup for each use added on top.
 
 ## How it will work
 
-Planned parts are dashed. Today, every part is planned.
+Planned parts are dashed.
 
 ```mermaid
 flowchart LR
-  C[Corpus<br/>documents you supply]:::planned -.-> X[Extract<br/>people, organisations,<br/>relationships]:::planned
-  X -.-> R[Resolve<br/>match to Wikidata IDs,<br/>company numbers]:::planned
-  R -.-> E[Enrich<br/>open registers:<br/>Wikidata, Companies House,<br/>Charity Commission,<br/>Electoral Commission ...]:::planned
-  E -.-> G[(Claims graph<br/>every link has a source,<br/>date, quote, licence)]:::planned
-  H[Human review<br/>confirm merges<br/>and claims]:::planned -.-> G
-  G -.-> V[Viewer<br/>graph, paths between<br/>two names, evidence]:::planned
-  G -.-> O[Exports<br/>FollowTheMoney JSON, CSV]:::planned
+  C[Corpus<br/>documents you supply<br/>version 2]:::planned -.-> X[Extract<br/>people, organisations,<br/>relationships]:::planned
+  N[Names you type] --> R
+  X -.-> R[Resolve<br/>match to Wikidata IDs;<br/>you confirm each one]
+  R --> E[Expand<br/>Wikidata ✓<br/>Companies House, Charity Commission,<br/>Electoral Commission, Parliament]
+  E --> G[(Claims graph<br/>every link has a source,<br/>date, record ID, licence)]
+  H[Human review<br/>confirm or reject claims] --> G
+  G --> P[Paths between two names,<br/>shared board seats]
+  G -.-> V[Graph viewer]:::planned
+  G --> O[Exports<br/>CSV ✓, FollowTheMoney planned]
   classDef planned stroke-dasharray: 5 5
 ```
 
 - **Runs locally.** A command-line tool and a graph viewer on your own machine.
 - **Every corpus has a model policy:** `local-only` (local models only, nothing leaves the machine) or `claude-allowed`.
 - **Working data never goes in this repo.** It's stored in `~/.local/share/interlock/`. See `CLAUDE.md`.
+
+## Using it
+
+```bash
+uv venv && uv pip install -e '.[dev]'      # or: pip install -e '.[dev]'
+interlock project new my-research          # data goes in ~/.local/share/interlock/my-research/
+interlock add "Example Gallery Trust" --type org --hint "art museum"
+interlock add "Person A" --type person --hint "trustee"
+interlock resolve                          # shows Wikidata candidates; you pick, skip or say none
+interlock expand --depth 2                 # fetches links for confirmed entities
+interlock paths "Person A" "Example Media Group"
+interlock boards                           # people with board or leadership roles at 2+ organisations
+interlock claims "Person A"                # every link, with source and record ID
+interlock claim reject 12 --reason "different person"
+interlock log                              # who decided what, and when
+interlock export ./out                     # entities.csv and claims.csv
+interlock project delete my-research       # removes everything; lists exports to delete by hand
+```
+
+Tests use made-up people and organisations and never touch the network: `pytest`.
+
+**Known limits of the Wikidata source:**
+- Coverage of board members and trustees is thin. For example, Wikidata records no board members for one major UK museum group. The UK registers (next on the list) matter more for that.
+- Anything that isn't a person counts as an organisation. Artworks and objects (anything with a creator, inventory number, collection or material) are skipped, with a warning showing how many.
+- The query service can be slow. Lookups are cached for 30 days, and each incoming-link question is sent separately so that one slow answer doesn't stop the rest.
 
 ## Documents
 - [docs/brainstorm.md](docs/brainstorm.md): ideas, open questions and options
@@ -40,17 +67,17 @@ flowchart LR
 - [docs/retention.md](docs/retention.md): retention schedule
 
 ## Status against the service rules
-Rules: `CLAUDE.md` (from baseline design v0.1). Status at 13:26, 11 December 2026. Nothing is built yet, so every rule is a design gap to close.
+Rules: `CLAUDE.md` (from baseline design v0.1). Status at 13:45, 11 December 2026. This is a local, single-user tool, so the account rules don't apply until there's a hosted version.
 
 | Rule | Status | Note |
 |---|---|---|
-| 1 Retention schedule | partial | `docs/retention.md` drafted for the planned local stores |
-| 1.1 Hard deletes | gap | Planned: deleting a corpus deletes its claims, caches and exports |
-| 1.2 Log pruning | gap | Planned: local run logs pruned after 30 days |
-| 1.3 Media and temp cleanup | gap | Planned: temp extraction files cleared at the end of each run |
-| 1.4 Data masking | gap | Fixtures are synthetic by rule. Masking matters once there's a hosted version |
-| 1.5 Cold storage archiving | n/a | Local tool; archiving a project is an export plus delete |
-| 2.1 Audit log | gap | Planned: record who confirmed each merge or claim, and when |
+| 1 Retention schedule | ✓ | `docs/retention.md` covers every store built so far |
+| 1.1 Hard deletes | partial | `project delete` removes the whole project and lists exports to delete by hand. Erasing a single entity is still a gap |
+| 1.2 Log pruning | n/a | No log files yet; output goes to the terminal only. The review log is kept for the life of the project |
+| 1.3 Media and temp cleanup | n/a | No uploads or temp files yet (version 2 adds documents) |
+| 1.4 Data masking | partial | Tests and fixtures are synthetic by rule. No masking on screen: it's a local research tool |
+| 1.5 Cold storage archiving | n/a | Local tool; archiving a project means export plus delete |
+| 2.1 Audit log | partial | `reviews` table: append-only (enforced by triggers), written in the same transaction as each add, confirm, merge, claim review and export. Actor is `local-user`; no IP or device on a local tool |
 | 2.2 Login alerts | n/a | No accounts in the local version; needed if it's hosted |
 | 2.3 Session timeouts | n/a | As 2.2 |
 | 2.4 Activity history | n/a | As 2.2 |

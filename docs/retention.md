@@ -1,7 +1,7 @@
 # Retention schedule: Interlock
 
 *Service rule 1 (`CLAUDE.md`). One row per data store. A new table or file store isn't finished until it has a row here.*
-*Written 11 December 2026. Periods are proposals until confirmed, each with a reason. Nothing is built yet.*
+*Written 11 December 2026. Periods are proposals until confirmed, each with a reason. Updated 13:45: entities, identifiers, candidates, claims, reviews and cache are built.*
 
 **Job status:** ✓ built and running · ◌ planned (designed, not built).
 **Classification (R1.4):** *none* · *personal* · *special category* · *sensitive*.
@@ -11,12 +11,13 @@ All stores below are **local**, under `~/.local/share/interlock/<project>/`. Non
 
 | Store | What it holds | Personal data? | Retention | At the end | Job |
 |---|---|---|---|---|---|
-| Corpus files | Documents the user supplies | Possibly; NDA corpora are confidential | Until the user deletes the project, or the end date set for that corpus | Hard delete of the files and everything derived from them | ◌ `interlock project delete` |
-| `entities` | People and organisations found or looked up | *Personal* (names, roles); party membership can be *special category* | As long as the project | Deleted with the project; a single entity can be erased on request | ◌ |
-| `claims` | Links with source, quote, dates, licence, confidence | *Personal* | As long as the project | Deleted with the project or its entity | ◌ |
-| `reviews` | Merge and claim decisions: who, when, why | User ID only | As long as the project | Deleted with the project | ◌ |
-| API cache | Wikidata and register responses | *Personal* (public records) | 30 days, so registers stay current | Hard delete | ◌ cache sweep |
+| Corpus files | Documents the user supplies | Possibly; NDA corpora are confidential | Until the user deletes the project, or the end date set for that corpus | Hard delete of the files and everything derived from them | ◌ (version 2) |
+| `entities`, `identifiers` | People and organisations, and their source IDs | *Personal* (names); party membership can be *special category* | As long as the project | Deleted with the project; erasing a single entity on request is ◌ planned | ✓ `interlock project delete` |
+| `candidates` | Possible matches waiting for a decision | *Personal* (names, descriptions) | Until the entity is confirmed or marked no match | Deleted at that point | ✓ deleted on confirm or no match |
+| `claims` | Links with source, record ID, dates, licence, confidence, review state | *Personal* | As long as the project | Deleted with the project or its entity | ✓ `project delete`; cascades from entities |
+| `reviews` | Audit log: adds, confirms, merges, claim reviews, exports | Actor `local-user`; details can include names | As long as the project | Deleted with the project; append-only otherwise (triggers) | ✓ |
+| `cache` | Wikidata and register responses | *Personal* (public records) | 30 days, so registers stay current | Hard delete | ✓ swept every time the project opens |
 | Temp files | Text extracted from documents mid-run | Possibly | End of run | Deleted; swept on next run | ◌ |
-| Run logs | Counts, timings, errors | No (by design: no names or quotes) | 30 days | Pruned | ◌ |
-| Exports | FtM JSON, CSV, reports | *Personal* | The user manages them; the tool records where they were written | User deletes; the tool warns about exports when a project is deleted | ◌ |
+| Run logs | None yet: output goes to the terminal only | n/a | n/a | n/a | n/a |
+| Exports | CSV (FtM planned) | *Personal* | The user manages them; each export's path is recorded in `reviews` | User deletes; `project delete` lists them | ✓ |
 | Third-party AI (claude-allowed corpora only) | Prompts containing document text | Possibly | Provider's terms: to check | Provider deletes | n/a |
