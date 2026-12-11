@@ -11,8 +11,8 @@
 | **GLEIF** | Legal Entity Identifiers, parent and ultimate-parent companies | API, bulk files | CC0 | to check | Corporate ownership chains across countries |
 | **Charity Commission** (England and Wales) | Charities, trustees, income, linked charities | API (account and key from the Developer Hub), bulk register extract | **OGL v3.0** (Developer Hub terms v1.0, March 2021): acknowledge the source; don't use the logos; keys never in the source tree; personal data subject to UK GDPR. Bulk download page: 403 | ✓ API, 11 Dec 2026 | Art: museum and gallery trustee boards. **Built:** charity search, trustees (and the other charities each sits on, linked by trustee ID), chairs, company number. Exempt charities (most national museums) aren't on the register |
 | **Electoral Commission** | Donations and loans to parties and candidates | Search site export, API (to check) | To check: official site returned 403 to automated fetching | by hand | Media: political money |
-| **Register of Members' Financial Interests** (House of Commons) | MPs' jobs, donations, shareholdings, gifts | Interests API (interests-api.parliament.uk; OpenAPI spec) | Open Parliament Licence (to check: licence page returned 403; the API page states no licence) | by hand |  Media: political links |
-| **Register of Lords' Interests** | Peers' directorships, shareholdings | Members API (no Lords interests endpoint listed) | Open Parliament Licence (to check) | by hand | Media and art: many peers sit on arts boards |
+| **Register of Members' Financial Interests** (House of Commons) | MPs' jobs, donations, shareholdings, gifts | Interests API (interests-api.parliament.uk; OpenAPI spec) | **Open Parliament Licence v3.0** (licence text confirmed). Still to check: that it covers this API, and any rate limits | ✓ licence, 11 Dec 2026 (read by the user) |  Media: political links |
+| **Register of Lords' Interests** | Peers' directorships, shareholdings | Members API (no Lords interests endpoint listed) | **Open Parliament Licence v3.0** (licence text confirmed). Still to check: whether there's an API for it | ✓ licence, 11 Dec 2026 (read by the user) | Media and art: many peers sit on arts boards |
 | **Ministerial meetings and gifts** (gov.uk transparency) | Who ministers met, gifts and hospitality | CSV downloads | OGL v3 (to check) | to check | Media: lobbying access |
 | **Register of Consultant Lobbyists** | Lobbying firms and their clients | Download | To check | to check | Media |
 | **360Giving GrantNav** | Grants made by UK funders, including arts funders | API, downloads | Varies by funder (mostly CC BY or CC0) | to check | Art: who funds whom |
@@ -21,6 +21,14 @@
 | **LittleSis** (US) | Power-mapping database of people and organisations | API, bulk | CC BY-SA (to check) | to check | Prior art and US data; share-alike applies to anything derived |
 | **ULAN** (Getty) | Artists, collectors, dealers, patrons | SPARQL, dumps | ODC-By (to check) | to check | Art: historical collectors and dealers |
 | **User-supplied corpus** | Articles, transcripts, annual reports, PDFs | Local files | The owner's terms; NDA corpora `local-only` | per corpus | Core input |
+
+## Attribution and personal data
+
+Exports include an `ATTRIBUTION.txt` with the statement for each source used (`src/interlock/licences.py`).
+
+- **Open Parliament Licence v3.0** (read 11 December 2026). You may copy, publish, adapt and use commercially. You must include this statement, with a link to the licence where possible: *"Contains Parliamentary information licensed under the Open Parliament Licence v3.0."* No suggestion of official status or endorsement. The Royal Arms and the Crowned Portcullis may not be used.
+- **Open Government Licence v3.0** (Charity Commission): *"Contains public sector information licensed under the Open Government Licence v3.0."*
+- **The licences don't cover personal data.** The Open Parliament Licence excludes "personal data in the information", and so does the OGL. Processing the names and roles of living people relies on UK GDPR: legitimate interests, or the journalism and research exemptions. That's why a DPIA comes before any hosted or shared use.
 
 ## Wikidata properties to start with
 These need checking against the live property pages:

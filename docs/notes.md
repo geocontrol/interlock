@@ -8,6 +8,12 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ## 11 December 2026
 
+### 14:41 · Open Parliament Licence confirmed (check 2 done)
+- The user read the licence page. It's **version 3.0**. Reuse, adaptation and commercial use are allowed.
+- **Attribution required:** *"Contains Parliamentary information licensed under the Open Parliament Licence v3.0."* plus a link to the licence where possible. No suggestion of endorsement, and no use of the Royal Arms or the Portcullis.
+- **Personal data is excluded from the licence**, as it is from the OGL. Names and interests of MPs and peers are processed under UK GDPR, not the licence, which confirms the DPIA step in the rules.
+- Exports now write an `ATTRIBUTION.txt` with the statement for each source used, plus a note about personal data. 46 tests.
+
 ### 14:26 · Report page, notes, and licence checks for the user
 - Started this notes file and the project report page.
 - Licence pages for three sources refuse automated fetching (403), so a person must read them in a browser. The checklist is under "Waiting on the user" below.
@@ -62,11 +68,10 @@ The automated check couldn't read these pages. For each one, note the licence na
 1. **Electoral Commission: donations and loans.** Start at https://search.electoralcommission.org.uk/ (the page exists but refused automated fetching).
    - Look for the footer links "Copyright", "Terms" or "Using our data" on the search site or on electoralcommission.org.uk.
    - Find out: is the data under the Open Government Licence v3.0? Is there an export (CSV) or API, and does it have terms of use? Are there any limits on reusing donor names?
-2. **Open Parliament Licence.** https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/ (exists; refused automated fetching).
-   - Find out: the version (probably v3.0) and the exact attribution sentence it asks for.
+2. ~~**Open Parliament Licence.**~~ Done 11 December: v3.0, attribution statement recorded in `sources.md`.
 3. **Register of Members' Financial Interests API.** https://interests-api.parliament.uk/ (readable, but it states no licence).
    - Look for a "Terms", "Licence" or "Copyright" link, or a licence field in its OpenAPI specification (linked from the page).
-   - Find out: does the Open Parliament Licence cover this API? Are there rate limits?
+   - Find out: does the page or spec say the Open Parliament Licence covers this API? (The licence itself is now confirmed.) Are there rate limits?
 4. **Lords' interests.** https://members-api.parliament.uk/ (readable; no Lords interests endpoint listed on the front page).
    - Look in its OpenAPI specification for anything named "RegisteredInterests" or "Interests".
    - Find out: is there an API for the Register of Lords' Interests, or only a web page?

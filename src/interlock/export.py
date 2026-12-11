@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+from .licences import attribution_text
 from .store import Store
 
 ENTITY_FIELDS = ["id", "name", "type", "status", "added_by", "identifiers"]
@@ -30,6 +31,7 @@ def export_csv(store: Store, out_dir: Path) -> dict[str, int]:
         w.writeheader()
         for c in claims:
             w.writerow({k: c[k] for k in CLAIM_FIELDS})
+    (out_dir / "ATTRIBUTION.txt").write_text(attribution_text({c["source"] for c in claims}))
     counts = {"entities": len(entities), "claims": len(claims)}
     store.record_export("csv", str(out_dir.resolve()), counts)
     return counts

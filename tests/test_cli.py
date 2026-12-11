@@ -37,6 +37,10 @@ def test_full_flow(fake_source, interlock_home, tmp_path):
     out = run("export", str(tmp_path / "out"))
     assert "6 entities and 5 claims" in out
     assert (tmp_path / "out" / "claims.csv").read_text().count("\n") == 6
+    attribution = (tmp_path / "out" / "ATTRIBUTION.txt").read_text()
+    assert "wikidata: Includes data from Wikidata" in attribution
+    assert "do not cover personal data" in attribution
+    assert "parliament" not in attribution  # only sources actually used
 
     out = run("project", "delete", "demo", "--yes")
     assert "Deleted 'demo'" in out

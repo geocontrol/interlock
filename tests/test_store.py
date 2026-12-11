@@ -106,3 +106,11 @@ def test_possible_duplicates_need_a_shared_link(store):
     assert {a["name"], b["name"]} == {"Dame Example Person", "Example Person"}
     assert shared == ["Example Gallery Trust"]
     assert store.counts()["entities"] == 5  # nothing merged
+
+
+def test_attribution_statements():
+    from interlock.licences import attribution_text
+    text = attribution_text({"parliament", "charity-commission"})
+    assert "Contains Parliamentary information licensed under the Open Parliament Licence v3.0." in text
+    assert "Open Government Licence v3.0" in text
+    assert "unknown-source" in attribution_text({"unknown-source"})
