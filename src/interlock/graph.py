@@ -75,3 +75,50 @@ def shared_boards(store: Store, min_orgs: int = 2) -> list[tuple[Row, list[str]]
         if len(orgs) >= min_orgs:
             out.append((store.entity(pid), sorted(orgs)))
     return sorted(out, key=lambda x: (-len(x[1]), x[0]["name"]))
+
+
+TITLES = {
+    "mr", "mrs", "ms", "miss", "mx", "dr", "doctor", "prof", "professor", "sir", "dame", "lord",
+    "lady", "baron", "baroness", "viscount", "earl", "countess", "rt", "hon", "the", "honourable",
+    "rev", "revd", "reverend", "obe", "cbe", "mbe", "kbe", "dbe", "cvo", "lvo", "kcvo", "dcvo",
+    "frs", "fba", "ra", "qc", "kc", "phd", "jp", "dl", "of",
+}
+
+
+def name_key(name: str) -> tuple[str, str] | None:
+    """(first name, surname) with titles and honours removed, for suggesting duplicates.
+
+    'SMITH, Anna Maria' and 'Dame Anna Smith DBE' both give ('anna', 'smith').
+    """
+    if "," in name:
+        surname, _, rest = name.partition(",")
+        name = f"{rest} {surname}"
+    words = [w for w in "".join(c if c.isalnum() else " " for c in name.lower()).split()
+             if w not in TITLES and not w.isdigit()]
+    if len(words) < 2:
+        return None
+    return words[0], words[-1]
+
+
+def possible_duplicates(store: Store) -> list[tuple[Row, Row, list[str]]]:
+    """Pairs of people with the same (first name, surname) linked to at least one of the
+    same entities. Suggestions only: a person confirms each with `merge`."""
+    neighbours: dict[int, set[int]] = defaultdict(set)
+    for s, o, _ in store.iter_neighbours():
+        neighbours[s].add(o)
+        neighbours[o].add(s)
+    groups: dict[tuple[str, str], list[Row]] = defaultdict(list)
+    for e in store.entities():
+        if e["type"] == "person":
+            key = name_key(e["name"])
+            if key:
+                groups[key].append(e)
+    out = []
+    for rows in groups.values():
+        for i, a in enumerate(rows):
+            for b in rows[i + 1:]:
+                shared = neighbours[a["id"]] & neighbours[b["id"]]
+                if shared:
+                    names = sorted(store.entity(x)["name"] for x in shared)
+                    out.append((a, b, names))
+    return sorted(out, key=lambda t: (-len(t[2]), t[0]["name"]))

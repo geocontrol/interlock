@@ -76,3 +76,33 @@ def test_cache_expires_after_30_days(store):
     assert store.cache_get("k") is None
     assert store.sweep_cache() == 1
     assert store.counts()["cache"] == 0
+
+
+def test_name_key_ignores_titles_and_order():
+    from interlock.graph import name_key
+    assert name_key("SMITH, Anna Maria") == ("anna", "smith")
+    assert name_key("Dame Anna Smith DBE") == ("anna", "smith")
+    assert name_key("Prof. Sir Anna B. Smith") == ("anna", "smith")
+    assert name_key("Smith") is None
+
+
+def test_possible_duplicates_need_a_shared_link(store):
+    from interlock.graph import possible_duplicates
+    from interlock.model import FoundClaim, Ref
+
+    org = Ref("cc-charity", "1900001", "Example Gallery Trust", "org")
+    other_org = Ref("ch-company", "09999999", "Unrelated Ltd", "org")
+    trustee = Ref("cc-trustee", "71", "Dame Example Person", "person")
+    officer = Ref("ch-officer", "OFF-1", "Example Person", "person")
+    namesake = Ref("ch-officer", "OFF-2", "Example Person", "person")
+
+    def c(s, o, n):
+        return FoundClaim(subject=s, predicate="trustee_of", object=o, source="t", record_id=n,
+                          licence="x", url="")
+    store.add_claims([c(trustee, org, "1"), c(officer, org, "2"), c(namesake, other_org, "3")])
+    pairs = possible_duplicates(store)
+    assert len(pairs) == 1
+    a, b, shared = pairs[0]
+    assert {a["name"], b["name"]} == {"Dame Example Person", "Example Person"}
+    assert shared == ["Example Gallery Trust"]
+    assert store.counts()["entities"] == 5  # nothing merged

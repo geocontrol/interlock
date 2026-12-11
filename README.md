@@ -1,6 +1,6 @@
 # Interlock
 
-**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. The core, Wikidata and Companies House work. The Charity Commission, Electoral Commission, Parliament registers and the viewer are next.
+**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. The core, Wikidata, Companies House and the Charity Commission work. The Electoral Commission, Parliament registers and the viewer are next.
 
 Interlock will take a set of documents, find the people and organisations in them (businesses, political parties, interest groups, charities, funders), and show how they connect, using public information. For example: *Person A sits on the board of Company B and also advises Company C, which funds Group D.*
 
@@ -21,7 +21,7 @@ flowchart LR
   C[Corpus<br/>documents you supply<br/>version 2]:::planned -.-> X[Extract<br/>people, organisations,<br/>relationships]:::planned
   N[Names you type] --> R
   X -.-> R[Resolve<br/>match to Wikidata IDs;<br/>you confirm each one]
-  R --> E[Expand<br/>Wikidata ✓, Companies House ✓<br/>Charity Commission,<br/>Electoral Commission, Parliament]
+  R --> E[Expand<br/>Wikidata ✓, Companies House ✓,<br/>Charity Commission ✓<br/>Electoral Commission, Parliament]
   E --> G[(Claims graph<br/>every link has a source,<br/>date, record ID, licence)]
   H[Human review<br/>confirm or reject claims] --> G
   G --> P[Paths between two names,<br/>shared board seats]
@@ -43,7 +43,9 @@ interlock add "Example Gallery Trust" --type org --hint "art museum"
 interlock add "Person A" --type person --hint "trustee"
 interlock resolve                          # shows Wikidata candidates; you pick, skip or say none
 interlock resolve -s companies-house       # match the same names to company numbers and officer IDs
+interlock resolve -s charity-commission    # match organisations to charity numbers
 interlock expand --depth 2                 # fetches links for confirmed entities from every source
+interlock duplicates                       # suggests people who may be the same (same name, same organisation)
 interlock merge 4 17 --reason "same officer, same date of birth"   # you confirm duplicates
 interlock paths "Person A" "Example Media Group"
 interlock boards                           # people with board or leadership roles at 2+ organisations
@@ -74,6 +76,11 @@ Tests use made-up people and organisations and never touch the network: `pytest`
 - One person can have several officer IDs, and people with significant control have no ID that works across companies. Interlock never merges these by name. When a source states two records share an ID (for example, Wikidata gives a company number), Interlock flags the possible duplicate and you decide with `interlock merge`.
 - Past appointments are included, with their end dates.
 - Requests are spaced at least 0.6 seconds apart (the limit is 600 per 5 minutes), and `expand` stops at 50 lookups by default.
+
+**Known limits of the Charity Commission source:**
+- It covers England and Wales only. Exempt charities aren't on the register, and that includes most national museums and many universities.
+- The register can't be searched by trustee name, so people are reached through their charities. Trustee IDs are the same across charities, so links between boards are followed by ID.
+- A charity's company number comes from the register itself, so the same `expand` also fetches its board from Companies House. The same person then appears with a trustee ID and an officer ID: `interlock duplicates` suggests these pairs, and you confirm each with `merge`.
 
 ## Documents
 - [docs/brainstorm.md](docs/brainstorm.md): ideas, open questions and options

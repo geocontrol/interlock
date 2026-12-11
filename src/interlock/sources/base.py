@@ -64,12 +64,15 @@ class Http:
 
     def __init__(self, store: Store | None, client: httpx.Client | None = None,
                  max_retries: int = 3, sleep=time.sleep, min_interval: float = 0.0,
-                 auth: tuple[str, str] | None = None, clock=time.monotonic):
+                 auth: tuple[str, str] | None = None, headers: dict | None = None,
+                 clock=time.monotonic):
         self.store = store
         self.client = client or httpx.Client(timeout=60)
         self.client.headers["User-Agent"] = USER_AGENT
         if auth:
             self.client.auth = httpx.BasicAuth(*auth)
+        if headers:
+            self.client.headers.update(headers)
         self.max_retries = max_retries
         self.sleep = sleep
         self.min_interval = min_interval

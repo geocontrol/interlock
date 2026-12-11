@@ -10,10 +10,11 @@ import typer
 
 from . import paths
 from .export import export_csv
-from .graph import shared_boards, shortest_paths
+from .graph import possible_duplicates, shared_boards, shortest_paths
 from .model import ENTITY_TYPES, Ref
 from . import config
-from .sources import CompaniesHouse, Http, SourceError, Wikidata
+from .sources import CharityCommission, CompaniesHouse, Http, SourceError, Wikidata
+from .sources.charity_commission import MIN_INTERVAL as CC_INTERVAL
 from .sources.companies_house import MIN_INTERVAL as CH_INTERVAL
 from .store import Store
 
@@ -35,6 +36,10 @@ def make_sources(store: Store) -> dict:
     if ch_key:
         sources["companies-house"] = CompaniesHouse(
             Http(store, auth=(ch_key, ""), min_interval=CH_INTERVAL))
+    cc_key = config.key("charity-commission-primary")
+    if cc_key:
+        sources["charity-commission"] = CharityCommission(
+            Http(store, headers={"Ocp-Apim-Subscription-Key": cc_key}, min_interval=CC_INTERVAL))
     return sources
 
 
@@ -48,6 +53,9 @@ def get_source(sources: dict, name: str):
         if name == "companies-house":
             fail("Companies House needs an API key: add `companies-house: <key>` to "
                  f"{config.path()} or set INTERLOCK_COMPANIES_HOUSE_KEY.")
+        if name == "charity-commission":
+            fail("The Charity Commission needs an API key: add `charity-commission-primary: <key>` "
+                 f"to {config.path()} or set INTERLOCK_CHARITY_COMMISSION_KEY.")
         fail(f"Unknown source '{name}'. Available: {', '.join(sources)}.")
     return src
 
@@ -193,7 +201,7 @@ def list_entities(status: Optional[str] = typer.Option(None, help="pending, conf
 @app.command()
 def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: ENTITY=ID, e.g. 3=Q42"),
             source: str = typer.Option("wikidata", "--source", "-s",
-                                       help="wikidata or companies-house"),
+                                       help="wikidata, companies-house or charity-commission"),
             entity: list[str] = typer.Option([], "--entity", "-e",
                                              help="Only these entities (name, ID or number)."),
             project: Optional[str] = ProjectOpt):
@@ -388,6 +396,23 @@ def boards(min_orgs: int = typer.Option(2, help="Least number of organisations."
         typer.echo("No one found with that many board or leadership roles.")
     for person, orgs in rows:
         typer.echo(f"{person['name']} ({len(orgs)}): " + "; ".join(orgs))
+
+
+@app.command()
+def duplicates(project: Optional[str] = ProjectOpt):
+    """Suggest people who may be the same: same name (titles removed), linked to the same
+    organisation. Nothing is merged: check each one, then run `interlock merge`."""
+    store = open_store(project)
+    rows = possible_duplicates(store)
+    if not rows:
+        typer.echo("No likely duplicates found.")
+        return
+    for a, b, shared in rows:
+        ids_a = ", ".join(f"{k}:{v}" for k, v in store.identifiers(a["id"]).items())
+        ids_b = ", ".join(f"{k}:{v}" for k, v in store.identifiers(b["id"]).items())
+        typer.echo(f"#{a['id']} {a['name']} ({ids_a})  ~  #{b['id']} {b['name']} ({ids_b})")
+        typer.echo(f"    both linked to: {'; '.join(shared[:3])}" + (" ..." if len(shared) > 3 else ""))
+        typer.echo(f"    if they're the same: interlock merge {a['id']} {b['id']}")
 
 
 @app.command()

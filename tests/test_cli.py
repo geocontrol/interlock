@@ -134,3 +134,10 @@ def test_same_as_links_ids_and_flags_duplicates(fake_source, monkeypatch):
     s.close()
     out = run("expand")
     assert "possible duplicate: #1" in out and "interlock merge 1 2" in out
+
+
+def test_charity_commission_without_key_explains(fake_source):
+    run("project", "new", "demo")
+    result = runner.invoke(app, ["resolve", "-s", "charity-commission"])
+    assert result.exit_code == 1
+    assert "needs an API key" in result.output

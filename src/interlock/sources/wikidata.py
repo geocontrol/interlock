@@ -96,6 +96,7 @@ def _is_human(entity: dict) -> bool:
 SAME_AS = {
     "P2622": "ch-company",  # Companies House company ID
     "P5297": "ch-officer",  # Companies House officer ID
+    "P3057": "cc-charity",  # Charity Commission (England and Wales) number
 }
 
 
