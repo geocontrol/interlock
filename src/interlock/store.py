@@ -160,11 +160,16 @@ class Store:
             "SELECT * FROM entities WHERE lower(name) = lower(?) ORDER BY id", (text,)
         ).fetchall()
 
-    def identifiers(self, eid: int) -> dict[str, str]:
+    def identifiers(self, eid: int) -> list[tuple[str, str]]:
+        """Every (scheme, value) for an entity. One entity can hold several IDs from the
+        same scheme, e.g. two Companies House officer IDs for one person."""
         rows = self.db.execute(
-            "SELECT scheme, value FROM identifiers WHERE entity_id = ?", (eid,)
+            "SELECT scheme, value FROM identifiers WHERE entity_id = ? ORDER BY scheme, value", (eid,)
         ).fetchall()
-        return {r["scheme"]: r["value"] for r in rows}
+        return [(r["scheme"], r["value"]) for r in rows]
+
+    def id_text(self, eid: int, sep: str = " ") -> str:
+        return sep.join(f"{s}:{v}" for s, v in self.identifiers(eid))
 
     def entity_for_ref(self, ref: Ref) -> int | None:
         row = self.db.execute(

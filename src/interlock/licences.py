@@ -26,6 +26,12 @@ ATTRIBUTION: dict[str, tuple[str, str, str]] = {
         "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
         "Developer Hub terms v1.0, checked 11 December 2026",
     ),
+    "electoral-commission": (
+        "Contains data from the Electoral Commission's register of donations, from an export "
+        "made by the user. Reuse licence to be confirmed.",
+        "https://search.electoralcommission.org.uk/",
+        "no licence statement found on the search site by the user, 11 December 2026",
+    ),
     "parliament": (
         "Contains Parliamentary information licensed under the Open Parliament Licence v3.0.",
         "https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/",

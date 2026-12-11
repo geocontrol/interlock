@@ -23,9 +23,8 @@ def export_csv(store: Store, out_dir: Path) -> dict[str, int]:
         w = csv.DictWriter(f, fieldnames=ENTITY_FIELDS)
         w.writeheader()
         for e in entities:
-            ids = store.identifiers(e["id"])
             w.writerow({k: e[k] for k in ENTITY_FIELDS if k != "identifiers"}
-                       | {"identifiers": ";".join(f"{k}:{v}" for k, v in sorted(ids.items()))})
+                       | {"identifiers": store.id_text(e["id"], ";")})
     with open(out_dir / "claims.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=CLAIM_FIELDS)
         w.writeheader()

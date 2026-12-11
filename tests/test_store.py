@@ -18,7 +18,7 @@ def test_add_and_confirm_writes_review_entries(store):
     eid = store.add_entity("Person A", "person", "trustee")
     store.confirm(eid, PERSON_A)
     assert store.entity(eid)["status"] == "confirmed"
-    assert store.identifiers(eid) == {"wikidata": "Q9000001"}
+    assert store.identifiers(eid) == [("wikidata", "Q9000001")]
     assert [r["action"] for r in store.reviews()] == ["add", "confirm"]
 
 
@@ -132,3 +132,11 @@ def test_org_duplicates_suggested_only_with_free_text(store):
     assert pairs == {frozenset(("Example Holdings Ltd", "EXAMPLE HOLDINGS LIMITED")),
                      frozenset(("Example Holdings Ltd", "Example Holdings Ltd"))}
     assert len(possible_org_duplicates(store)) == 2
+
+
+def test_entity_can_hold_two_ids_from_one_scheme(store):
+    from interlock.model import Ref
+    eid = store.add_entity("Person A", "person")
+    store.confirm(eid, Ref("ch-officer", "OFF-1", "Person A", "person"))
+    store.confirm(eid, Ref("ch-officer", "OFF-2", "Person A", "person"))
+    assert store.identifiers(eid) == [("ch-officer", "OFF-1"), ("ch-officer", "OFF-2")]

@@ -144,7 +144,7 @@ def possible_org_duplicates(store: Store) -> list[tuple[Row, Row]]:
     for rows in groups.values():
         if len(rows) < 2:
             continue
-        schemes = {r["id"]: set(store.identifiers(r["id"])) for r in rows}
+        schemes = {r["id"]: {sc for sc, _ in store.identifiers(r["id"])} for r in rows}
         for i, a in enumerate(rows):
             for b in rows[i + 1:]:
                 if (schemes[a["id"]] | schemes[b["id"]]) & text_schemes:

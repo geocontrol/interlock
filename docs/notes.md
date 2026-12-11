@@ -8,6 +8,22 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ## 11 December 2026
 
+### 15:06 · Electoral Commission source (from the user's export)
+- **No licence statement on the search site.** The user couldn't find one, but the site has an "Export CSV" option. Interlock reads that export; it never fetches from the site. Exports say "licence to be confirmed".
+- **The export is the whole register:** 95,142 donations, 2001–2026, 29 columns.
+  - IDs: `DonorId` (one name per ID, except 113 of 51,948) and `RegulatedEntityId` (always one name).
+  - `CompanyRegistrationNumber` is filled for 17,102 donations, which link to Companies House by ID.
+  - 5,969 donor names appear under more than one donor ID, so `resolve` now takes several picks at once ("1,3").
+- **Postcodes are dropped** when the dataset is added: personal data Interlock doesn't need. Returned and forfeited donations are skipped.
+- **One link per donor-recipient pair**, with count, total, first and last dates, and reference numbers. A party has up to about 29,000 donations, so expanding one keeps its 100 largest donors.
+- **Bug found and fixed:** `store.identifiers()` returned one ID per scheme. An entity with two officer IDs or two donor IDs showed and expanded only one. It now returns every ID, and `expand` follows each. Test added.
+- **Live run** in a scratch folder:
+  - Dataset added in seconds, all rows kept, no postcode column.
+  - A search takes under a second.
+  - One party has 745 donors; 100 kept.
+  - Counts only; folder deleted.
+- 67 tests.
+
 ### 14:49 · Parliament source (check 4 done)
 - **The user found the Lords endpoint** in the Members API: `GET /api/LordsInterests/Register` (with `searchTerm`, `page` and `includeDeleted`). Searching by a member's display name returns their entry. The code keeps only the entry whose member ID matches.
 - **The Commons register is structured** (Interests API `/api/v1/Interests?MemberId=`):
@@ -86,7 +102,7 @@ The project report page (a private artifact) summarises these notes. Its source 
 ### Licence checks to do in a browser
 The automated check couldn't read these pages. For each one, note the licence name and version, any attribution wording, and any limits on reuse or automated use.
 
-1. **Electoral Commission: donations and loans.** Start at https://search.electoralcommission.org.uk/ (the page exists but refused automated fetching).
+1. ~~**Electoral Commission: donations and loans.**~~ 11 December: no licence statement found; the site's CSV export is used as a user-supplied dataset. The licence stays "to confirm": worth asking the Commission directly before publishing anything built on it. Original note: Start at https://search.electoralcommission.org.uk/ (the page exists but refused automated fetching).
    - Look for the footer links "Copyright", "Terms" or "Using our data" on the search site or on electoralcommission.org.uk.
    - Find out: is the data under the Open Government Licence v3.0? Is there an export (CSV) or API, and does it have terms of use? Are there any limits on reusing donor names?
 2. ~~**Open Parliament Licence.**~~ Done 11 December: v3.0, attribution statement recorded in `sources.md`.
@@ -105,3 +121,5 @@ The automated check couldn't read these pages. For each one, note the licence na
 
 ### Other
 - Run `chmod 600 ~/.config/interlock/config.yml`.
+- Add the donations export to your own data folder: `interlock dataset add electoral-commission ~/Downloads/results.csv`. Then delete the download if you don't need it.
+- Optional: ask the Electoral Commission what licence covers reuse of the donations register.

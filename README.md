@@ -1,6 +1,6 @@
 # Interlock
 
-**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. The core, Wikidata, Companies House, the Charity Commission and the Parliament registers work. The Electoral Commission and the viewer are next.
+**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. All five version 1 sources work: Wikidata, Companies House, the Charity Commission, the Parliament registers and the Electoral Commission (from an export you download). The graph viewer is next.
 
 Interlock will take a set of documents, find the people and organisations in them (businesses, political parties, interest groups, charities, funders), and show how they connect, using public information. For example: *Person A sits on the board of Company B and also advises Company C, which funds Group D.*
 
@@ -21,7 +21,7 @@ flowchart LR
   C[Corpus<br/>documents you supply<br/>version 2]:::planned -.-> X[Extract<br/>people, organisations,<br/>relationships]:::planned
   N[Names you type] --> R
   X -.-> R[Resolve<br/>match to Wikidata IDs;<br/>you confirm each one]
-  R --> E[Expand<br/>Wikidata ✓, Companies House ✓,<br/>Charity Commission ✓, Parliament ✓<br/>Electoral Commission]
+  R --> E[Expand<br/>Wikidata ✓, Companies House ✓,<br/>Charity Commission ✓, Parliament ✓,<br/>Electoral Commission ✓ (your export)]
   E --> G[(Claims graph<br/>every link has a source,<br/>date, record ID, licence)]
   H[Human review<br/>confirm or reject claims] --> G
   G --> P[Paths between two names,<br/>shared board seats]
@@ -45,6 +45,8 @@ interlock resolve                          # shows Wikidata candidates; you pick
 interlock resolve -s companies-house       # match the same names to company numbers and officer IDs
 interlock resolve -s charity-commission    # match organisations to charity numbers
 interlock resolve -s parliament            # match people to MPs and peers (current and former)
+interlock dataset add electoral-commission ~/Downloads/results.csv   # once: the donations export you downloaded
+interlock resolve -s electoral-commission  # match donors and recipients; pick several IDs at once with 1,3
 interlock expand --depth 2                 # fetches links for confirmed entities from every source
 interlock duplicates                       # suggests people who may be the same (same name, same organisation)
 interlock merge 4 17 --reason "same officer, same date of birth"   # you confirm duplicates
@@ -88,6 +90,13 @@ Tests use made-up people and organisations and never touch the network: `pytest`
 - Peers' interests are free text. Roles and organisations are parsed from it ("Director, Example Ltd") and marked low confidence, with the original text kept as the quote. Entries that name no organisation are skipped.
 - Payers, donors and organisations with no ID are unique to one member's register. The same name in two registers stays as two entities until you merge them: `interlock duplicates` suggests matches.
 - Exports carry the attribution the Open Parliament Licence v3.0 asks for.
+
+**Known limits of the Electoral Commission source:**
+- It reads the CSV you export from the search site; Interlock doesn't fetch from the site. Re-export and run `dataset add` again to refresh it.
+- The local copy leaves out postcodes. Returned and forfeited donations are left out.
+- One donor can appear under several donor IDs. `resolve` lists them separately with their totals, and you can pick several at once when you can see they're the same.
+- Each donor-recipient pair is one link, summarising the count, total, first and last dates and the reference numbers. Expanding a party keeps its 100 largest donors.
+- The reuse licence isn't stated on the search site, so it's recorded as to confirm and exports say so.
 
 ## Documents
 - [docs/notes.md](docs/notes.md): running notes, findings, and what's waiting on the user

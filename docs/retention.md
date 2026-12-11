@@ -12,6 +12,7 @@ All stores below are **local**, under `~/.local/share/interlock/<project>/`. Non
 | Store | What it holds | Personal data? | Retention | At the end | Job |
 |---|---|---|---|---|---|
 | Corpus files | Documents the user supplies | Possibly; NDA corpora are confidential | Until the user deletes the project, or the end date set for that corpus | Hard delete of the files and everything derived from them | ◌ (version 2) |
+| Datasets (`~/.local/share/interlock/datasets/`) | Exports the user downloaded and added, e.g. the Electoral Commission donations register, shared by all projects | *Personal* (donor names); postcodes left out on import | Until the user removes or replaces it; re-export to refresh | Hard delete with `interlock dataset remove`; claims already in projects stay until the project is deleted | ✓ |
 | `entities`, `identifiers` | People and organisations, and their source IDs | *Personal* (names); party membership can be *special category* | As long as the project | Deleted with the project; erasing a single entity on request is ◌ planned | ✓ `interlock project delete` |
 | `candidates` | Possible matches waiting for a decision | *Personal* (names, descriptions) | Until the entity is confirmed or marked no match | Deleted at that point | ✓ deleted on confirm or no match |
 | `claims` | Links with source, record ID, dates, licence, confidence, review state | *Personal* | As long as the project | Deleted with the project or its entity | ✓ `project delete`; cascades from entities |

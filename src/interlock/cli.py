@@ -13,7 +13,9 @@ from .export import export_csv
 from .graph import possible_duplicates, possible_org_duplicates, shared_boards, shortest_paths
 from .model import ENTITY_TYPES, Ref
 from . import config
-from .sources import CharityCommission, CompaniesHouse, Http, Parliament, SourceError, Wikidata
+from .sources import (CharityCommission, CompaniesHouse, ElectoralCommission, Http, Parliament,
+                      SourceError, Wikidata)
+from .sources.electoral_commission import copy_minimised
 from .sources.charity_commission import MIN_INTERVAL as CC_INTERVAL
 from .sources.companies_house import MIN_INTERVAL as CH_INTERVAL
 from .sources.parliament import MIN_INTERVAL as PARL_INTERVAL
@@ -23,6 +25,9 @@ app = typer.Typer(help="Find people and organisations and show how they connect.
                   no_args_is_help=True)
 project_app = typer.Typer(help="Create, switch and delete projects.", no_args_is_help=True)
 claim_app = typer.Typer(help="Confirm or reject individual claims.", no_args_is_help=True)
+dataset_app = typer.Typer(help="Add, list and remove datasets you've downloaded (shared by all projects).",
+                          no_args_is_help=True)
+app.add_typer(dataset_app, name="dataset")
 app.add_typer(project_app, name="project")
 app.add_typer(claim_app, name="claim")
 
@@ -38,6 +43,9 @@ def make_sources(store: Store) -> dict:
     if ch_key:
         sources["companies-house"] = CompaniesHouse(
             Http(store, auth=(ch_key, ""), min_interval=CH_INTERVAL))
+    ec = paths.dataset_path("electoral-commission")
+    if ec.exists():
+        sources["electoral-commission"] = ElectoralCommission(ec)
     cc_key = config.key("charity-commission-primary")
     if cc_key:
         sources["charity-commission"] = CharityCommission(
@@ -55,6 +63,9 @@ def get_source(sources: dict, name: str):
         if name == "companies-house":
             fail("Companies House needs an API key: add `companies-house: <key>` to "
                  f"{config.path()} or set INTERLOCK_COMPANIES_HOUSE_KEY.")
+        if name == "electoral-commission":
+            fail("The Electoral Commission source uses an export you download: run "
+                 "`interlock dataset add electoral-commission <results.csv>` first.")
         if name == "charity-commission":
             fail("The Charity Commission needs an API key: add `charity-commission-primary: <key>` "
                  f"to {config.path()} or set INTERLOCK_CHARITY_COMMISSION_KEY.")
@@ -174,6 +185,57 @@ def project_delete(name: str, yes: bool = typer.Option(False, "--yes", help="Don
             typer.echo(f"  {p}")
 
 
+# ---- datasets ---------------------------------------------------------
+
+@dataset_app.command("add")
+def dataset_add(name: str = typer.Argument(..., help="electoral-commission"),
+                file: Path = typer.Argument(..., exists=True, dir_okay=False, help="The export you downloaded.")):
+    """Keep a local copy of an export (columns Interlock doesn't need are left out)."""
+    try:
+        dest = paths.dataset_path(name)
+    except ValueError as e:
+        fail(str(e))
+    tmp = dest.with_suffix(".tmp")
+    try:
+        rows = copy_minimised(file, tmp)
+    except ValueError as e:
+        tmp.unlink(missing_ok=True)
+        fail(str(e))
+    tmp.replace(dest)
+    typer.echo(f"Added {name}: {rows:,} rows, stored at {dest} (postcodes left out).")
+    typer.echo(f"Your original file is untouched: delete {file} yourself if you no longer need it.")
+
+
+@dataset_app.command("list")
+def dataset_list():
+    """Datasets added so far."""
+    any_found = False
+    for name in paths.DATASETS:
+        p = paths.dataset_path(name)
+        if p.exists():
+            any_found = True
+            from datetime import datetime
+            when = datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+            typer.echo(f"{name}: {p} (added {when})")
+    if not any_found:
+        typer.echo("No datasets yet.")
+
+
+@dataset_app.command("remove")
+def dataset_remove(name: str, yes: bool = typer.Option(False, "--yes", help="Don't ask.")):
+    """Delete a dataset's local copy. Claims already in projects stay until you delete them."""
+    try:
+        p = paths.dataset_path(name)
+    except ValueError as e:
+        fail(str(e))
+    if not p.exists():
+        fail(f"No {name} dataset.")
+    if not yes and not typer.confirm(f"Delete {p}?"):
+        raise typer.Exit(1)
+    shutil.rmtree(p.parent)
+    typer.echo(f"Deleted the {name} dataset.")
+
+
 # ---- entities ---------------------------------------------------------
 
 @app.command()
@@ -196,14 +258,14 @@ def list_entities(status: Optional[str] = typer.Option(None, help="pending, conf
     """List entities."""
     store = open_store(project)
     for e in store.entities(status):
-        ids = " ".join(f"{k}:{v}" for k, v in store.identifiers(e["id"]).items())
+        ids = store.id_text(e["id"])
         typer.echo(f"#{e['id']:<5} {e['name']:<40} {e['type']:<8} {e['status']:<10} {ids}")
 
 
 @app.command()
 def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: ENTITY=ID, e.g. 3=Q42"),
             source: str = typer.Option("wikidata", "--source", "-s",
-                                       help="wikidata, companies-house, charity-commission or parliament"),
+                                       help="wikidata, companies-house, charity-commission, parliament or electoral-commission"),
             entity: list[str] = typer.Option([], "--entity", "-e",
                                              help="Only these entities (name, ID or number)."),
             project: Optional[str] = ProjectOpt):
@@ -240,7 +302,7 @@ def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: 
     else:
         todo = [e for e in store.entities()
                 if e["added_by"] == "user" and e["status"] in ("pending", "confirmed")
-                and not set(store.identifiers(e["id"])) & set(src.schemes)]
+                and not {sc for sc, _ in store.identifiers(e["id"])} & set(src.schemes)]
     if not todo:
         typer.echo("Nothing waiting to be matched.")
         return
@@ -259,19 +321,23 @@ def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: 
         for i, c in enumerate(rows, 1):
             typer.echo(f"  {i}. {c['label']} ({c['scheme']}:{c['value']}, {c['type']}): "
                        f"{c['description'] or 'no description'}")
-        answer = typer.prompt("  Pick a number, s to skip, n for none of these, q to stop",
+        answer = typer.prompt("  Pick a number (or several that are the same, e.g. 1,3), "
+                              "s to skip, n for none of these, q to stop",
                               default="s").strip().lower()
         if answer == "q":
             break
+        picks = [a.strip() for a in answer.split(",")]
         if answer == "n":
             if source == "wikidata":
                 store.mark_no_match(ent["id"])
             typer.echo("  Marked: no match." if source == "wikidata" else "  None of these.")
-        elif answer.isdigit() and 1 <= int(answer) <= len(rows):
-            c = rows[int(answer) - 1]
-            ref = Ref(c["scheme"], c["value"], c["label"], c["type"], c["description"] or "")
-            eid = store.confirm(ent["id"], ref, how="interactive")
-            typer.echo(f"  Confirmed #{eid} = {c['scheme']}:{c['value']}")
+        elif picks and all(a.isdigit() and 1 <= int(a) <= len(rows) for a in picks):
+            eid = ent["id"]
+            chosen = [rows[int(a) - 1] for a in dict.fromkeys(picks)]
+            for c in chosen:
+                ref = Ref(c["scheme"], c["value"], c["label"], c["type"], c["description"] or "")
+                eid = store.confirm(eid, ref, how="interactive" if len(chosen) == 1 else "interactive-multi")
+                typer.echo(f"  Confirmed #{eid} = {c['scheme']}:{c['value']}")
         else:
             typer.echo("  Skipped.")
 
@@ -287,8 +353,8 @@ def merge(keep: str = typer.Argument(..., help="Entity to keep (name, ID or numb
     a, b = pick_entity(store, keep), pick_entity(store, drop)
     if a["id"] == b["id"]:
         fail("Those are the same entity already.")
-    ids_a = ", ".join(f"{k}:{v}" for k, v in store.identifiers(a["id"]).items()) or "no IDs"
-    ids_b = ", ".join(f"{k}:{v}" for k, v in store.identifiers(b["id"]).items()) or "no IDs"
+    ids_a = store.id_text(a["id"], ", ") or "no IDs"
+    ids_b = store.id_text(b["id"], ", ") or "no IDs"
     if not yes and not typer.confirm(
             f"Merge #{b['id']} {b['name']} ({ids_b}) into #{a['id']} {a['name']} ({ids_a})?"):
         raise typer.Exit(1)
@@ -308,7 +374,7 @@ def expand(depth: int = typer.Option(1, min=1, max=3, help="How many steps out t
         sources = {only: get_source(sources, only)}
     schemes = by_scheme(sources)
     frontier = [e["id"] for e in store.entities("confirmed")]
-    done: set[tuple[int, str]] = set()
+    done: set[tuple[int, str, str]] = set()
     lookups = 0
     for level in range(1, depth + 1):
         found_ids: list[int] = []
@@ -319,12 +385,12 @@ def expand(depth: int = typer.Option(1, min=1, max=3, help="How many steps out t
             # Identifiers can grow while we work (Wikidata may give a company number),
             # so keep going until every identifier of this entity has been looked up.
             while True:
-                todo = [(s, v) for s, v in store.identifiers(eid).items()
-                        if s in schemes and (eid, s) not in done]
+                todo = [(s, v) for s, v in store.identifiers(eid)
+                        if s in schemes and (eid, s, v) not in done]
                 if not todo:
                     break
                 for scheme, value in todo:
-                    done.add((eid, scheme))
+                    done.add((eid, scheme, value))
                     src = schemes[scheme]
                     if lookups >= max_lookups:
                         typer.secho(f"Stopped at {max_lookups} lookups; run again or raise "
@@ -411,14 +477,14 @@ def duplicates(project: Optional[str] = ProjectOpt):
         typer.echo("No likely duplicates found.")
         return
     for a, b in orgs:
-        ids_a = ", ".join(f"{k}:{v}" for k, v in store.identifiers(a["id"]).items())
-        ids_b = ", ".join(f"{k}:{v}" for k, v in store.identifiers(b["id"]).items())
+        ids_a = store.id_text(a["id"], ", ")
+        ids_b = store.id_text(b["id"], ", ")
         typer.echo(f"#{a['id']} {a['name']} ({ids_a})  ~  #{b['id']} {b['name']} ({ids_b})")
         typer.echo("    same organisation name; one was named in free text with no ID")
         typer.echo(f"    if they're the same: interlock merge {a['id']} {b['id']}")
     for a, b, shared in rows:
-        ids_a = ", ".join(f"{k}:{v}" for k, v in store.identifiers(a["id"]).items())
-        ids_b = ", ".join(f"{k}:{v}" for k, v in store.identifiers(b["id"]).items())
+        ids_a = store.id_text(a["id"], ", ")
+        ids_b = store.id_text(b["id"], ", ")
         typer.echo(f"#{a['id']} {a['name']} ({ids_a})  ~  #{b['id']} {b['name']} ({ids_b})")
         typer.echo(f"    both linked to: {'; '.join(shared[:3])}" + (" ..." if len(shared) > 3 else ""))
         typer.echo(f"    if they're the same: interlock merge {a['id']} {b['id']}")

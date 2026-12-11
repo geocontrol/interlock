@@ -16,7 +16,12 @@ def home() -> Path:
     return base
 
 
+RESERVED = {"datasets", "current"}
+
+
 def check_name(name: str) -> str:
+    if name in RESERVED:
+        raise ValueError(f"'{name}' is reserved; choose another project name.")
     if not PROJECT_NAME.match(name):
         raise ValueError(
             "Project names use lower-case letters, digits, '-' and '_' (up to 63 characters)."
@@ -51,3 +56,13 @@ def set_current(name: str | None) -> None:
         return
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(name + "\n")
+
+
+DATASETS = {"electoral-commission": "donations.csv"}
+
+
+def dataset_path(name: str) -> Path:
+    """Local copy of a dataset the user supplied, shared by all projects."""
+    if name not in DATASETS:
+        raise ValueError(f"Unknown dataset '{name}'. Known: {', '.join(DATASETS)}")
+    return home() / "datasets" / name / DATASETS[name]
