@@ -3,8 +3,8 @@
 *11 December 2026. Agreed; building on `feature/v1-core`.*
 
 **Progress (updated 11 December):**
-- Done: projects, add, resolve (interactive and `--pick`, per source), expand, merge, paths, boards, claims, claim confirm/reject, log, CSV export, project delete. Wikidata, Companies House, Charity Commission, Parliament and Electoral Commission (local export) sources, linked by ID where a source records another's ID (Wikidata company, officer and charity numbers; the register's company numbers). `duplicates` suggests likely same-person and same-organisation pairs for you to merge. Exports include attribution. `dataset` commands for downloaded exports. `view`: the graph viewer, served on 127.0.0.1 at a random link, or exported as one HTML file. First art-world test case run (11 December). 80 tests. CI.
-- Next: a `suggest` command for same-name matches across registers (for the user to confirm), organisation-name suggestions beyond Parliament, FtM export, erasing a single entity, confirming links from the viewer.
+- Done: projects, add, resolve (interactive and `--pick`, per source), expand, merge, paths, boards, claims, claim confirm/reject, log, CSV export, project delete. Wikidata, Companies House, Charity Commission, Parliament and Electoral Commission (local export) sources, linked by ID where a source records another's ID (Wikidata company, officer and charity numbers; the register's company numbers). `duplicates` suggests likely same-person and same-organisation pairs for you to merge. Exports include attribution. `dataset` commands for downloaded exports. `view`: the graph viewer, served on 127.0.0.1 at a random link, or exported as one HTML file. First art-world test case run (11 December). `suggest` for MPs, peers and donors by name, with confirm and reject; `duplicates` also suggests a Companies House controlling body as the organisation it's named after. 87 tests. CI.
+- Next: FtM export, erasing a single entity, confirming links from the viewer.
 
 ## What it does
 ```

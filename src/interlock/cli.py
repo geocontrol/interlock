@@ -10,7 +10,8 @@ import typer
 
 from . import paths
 from .export import export_csv
-from .graph import name_key, possible_duplicates, possible_org_duplicates, shared_boards, shortest_paths
+from .graph import (name_key, possible_controlling_bodies, possible_duplicates, possible_org_duplicates,
+                    shared_boards, shortest_paths)
 from .model import ENTITY_TYPES, Ref
 from . import config
 from .sources import (CharityCommission, CompaniesHouse, ElectoralCommission, Http, Parliament,
@@ -508,7 +509,8 @@ def duplicates(project: Optional[str] = ProjectOpt):
     store = open_store(project)
     rows = possible_duplicates(store)
     orgs = possible_org_duplicates(store)
-    if not rows and not orgs:
+    bodies = possible_controlling_bodies(store)
+    if not rows and not orgs and not bodies:
         typer.echo("No likely duplicates found.")
         return
     for a, b in orgs:
@@ -517,6 +519,13 @@ def duplicates(project: Optional[str] = ProjectOpt):
         typer.echo(f"#{a['id']} {a['name']} ({ids_a})  ~  #{b['id']} {b['name']} ({ids_b})")
         typer.echo("    same organisation name; one was named in free text with no ID")
         typer.echo(f"    if they're the same: interlock merge {a['id']} {b['id']}")
+    for a, b in bodies:
+        ids_a = store.id_text(a["id"], ", ")
+        ids_b = store.id_text(b["id"], ", ") or "no IDs"
+        typer.echo(f"#{a['id']} {a['name']} ({ids_a})  ~  #{b['id']} {b['name']} ({ids_b})")
+        typer.echo("    a controlling body in Companies House whose name contains the other's: "
+                   "often the same organisation")
+        typer.echo(f"    if they're the same: interlock merge {b['id']} {a['id']}")
     for a, b, shared in rows:
         ids_a = store.id_text(a["id"], ", ")
         ids_b = store.id_text(b["id"], ", ")
@@ -579,6 +588,82 @@ def view(port: int = typer.Option(0, help="Port to listen on (default: any free 
     db = store.path
     store.close()
     serve(db, port=port, open_browser=not no_open, echo=typer.echo)
+
+
+@app.command()
+def suggest(source: Optional[str] = typer.Option(None, "--source", "-s",
+                                                help="Only parliament or electoral-commission."),
+            review: bool = typer.Option(False, "--review", help="Go through each one: confirm, reject or skip."),
+            project: Optional[str] = ProjectOpt):
+    """Suggest MPs, peers and political donors who may be people already in the project.
+
+    Matching is by first and last name, so each is only a suggestion. Confirming one adds
+    that register's ID to the person, and the next `expand` follows it. Rejections are
+    remembered. Nothing changes without --review and your answer."""
+    from .suggest import SOURCES, person_suggestions
+    store = open_store(project)
+    sources = make_sources(store)
+    if source:
+        if source not in SOURCES:
+            fail(f"suggest works with {' or '.join(SOURCES)}.")
+        get_source(sources, source)
+    people = sum(1 for e in store.entities() if e["type"] == "person")
+    typer.echo(f"Checking {people} people against " + (source or ", ".join(s for s in SOURCES if s in sources))
+               + ". Answers are cached for 30 days, so a second run is quick.")
+
+    def progress(n, total):
+        if n % 50 == 0 or n == total:
+            typer.echo(f"  {n}/{total}", err=True)
+    found, failed = person_suggestions(store, sources, source, progress)
+    if failed:
+        typer.secho(f"{failed} lookups failed (network); run again to retry them.", fg=typer.colors.YELLOW)
+    if not found:
+        typer.echo("No suggestions.")
+        return
+    # One entry per person and register: a donor often has several donor IDs.
+    groups: dict[tuple[int, str], list] = {}
+    for sg in found:
+        groups.setdefault((sg.entity["id"], sg.source), []).append(sg)
+    typer.echo(f"{len(groups)} people to check ({len(found)} possible IDs). A shared name is a lead, "
+               "not a match: check the register entry before confirming.\n")
+    confirmed = rejected = 0
+    for i, ((eid, src_name), sgs) in enumerate(groups.items(), 1):
+        e = store.entity(eid)
+        if e is None:
+            continue  # merged away by an earlier confirmation
+        ids = store.id_text(e["id"], ", ") or "no IDs"
+        typer.secho(f"{i}. #{e['id']} {e['name']} ({ids}): {src_name}", bold=True)
+        for j, sg in enumerate(sgs, 1):
+            typer.echo(f"   {j}) {sg.ref.label} ({sg.ref.scheme}:{sg.ref.value}): {sg.ref.description}")
+            typer.echo(f"      why: {sg.reason}"
+                       + (f"; already held by #{sg.held_by}, so confirming merges the two" if sg.held_by else ""))
+        if not review:
+            continue
+        ans = typer.prompt("   Same person? Numbers to confirm (e.g. 1 or 1,3), n = none of these, "
+                           "s = skip, q = stop", default="s").strip().lower()
+        if ans == "q":
+            break
+        if ans == "n":
+            for sg in sgs:
+                store.reject_suggestion(e["id"], sg.ref)
+            rejected += len(sgs)
+            typer.echo("   Rejected; won't be suggested again.")
+            continue
+        try:
+            picks = [int(x) for x in ans.replace(" ", "").split(",")] if ans != "s" else []
+        except ValueError:
+            picks = []
+            typer.echo("   Skipped (didn't understand the answer).")
+        for k in picks:
+            if 1 <= k <= len(sgs):
+                eid = store.confirm(eid, sgs[k - 1].ref, how="suggest")
+                confirmed += 1
+                typer.echo(f"   Confirmed #{eid} = {sgs[k - 1].ref.scheme}:{sgs[k - 1].ref.value}")
+    if review:
+        typer.echo(f"\n{confirmed} confirmed, {rejected} rejected."
+                   + (" Run `interlock expand` to follow the new IDs." if confirmed else ""))
+    else:
+        typer.echo("\nTo confirm or reject them: interlock suggest --review")
 
 
 @app.command()

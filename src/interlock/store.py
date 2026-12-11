@@ -256,6 +256,21 @@ class Store:
             self._audit("merge_confirmed", "entity", keep, merged=drop, merged_name=dropped,
                         reason=reason)
 
+    def reject_suggestion(self, eid: int, ref: Ref) -> None:
+        """A person says entity `eid` is not `ref`. Kept in the review log so the same
+        suggestion isn't made again."""
+        with self.db:
+            self._audit("suggestion_rejected", "entity", eid, scheme=ref.scheme, value=ref.value,
+                        label=ref.label)
+
+    def rejected_suggestions(self) -> set[tuple[int, str, str]]:
+        out = set()
+        for r in self.db.execute(
+                "SELECT target_id, detail FROM reviews WHERE action = 'suggestion_rejected'"):
+            d = json.loads(r["detail"])
+            out.add((r["target_id"], d["scheme"], d["value"]))
+        return out
+
     def mark_no_match(self, eid: int) -> None:
         with self.db:
             self.db.execute("UPDATE entities SET status = 'no_match' WHERE id = ?", (eid,))

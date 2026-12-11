@@ -8,6 +8,13 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ## 11 December 2026
 
+### 21:25 · `suggest`, and controlling bodies in `duplicates`
+- **`interlock suggest`** checks every person in a project against Parliament and the donations register by first and last name (middle names dropped), keeping only exact first-and-last matches. Peers are listed by title, so a peer with the same surname returned by Parliament's search for the name is shown with "check the first names".
+- It lists by default and changes nothing. **`--review`** goes through one person at a time: pick one or several IDs (a donor often has several), `n` for none, `s` to skip. Confirming adds the ID, so the next `expand` follows it. **Rejections are written to the review log** and not suggested again.
+- **`duplicates`** now also suggests a Companies House controlling body with no company number whose name contains another organisation's name ("The Board of Trustees of the X" and "X"). Generic words alone (gallery, trust, museum …) don't count.
+- **On the test case:** 22 people to check (19 against the donations register, 85 possible donor IDs between them; 3 against Parliament), 31 s. `duplicates` suggests exactly one controlling body: the museum's board of trustees and the museum's own entry, the join that was missing. A first version also suggested the museum's members' scheme, because "members" was treated as a governing-body word; fixed.
+- 87 tests.
+
 ### 19:07 · Research tool, not a publishing tool
 - The user asked for the docs to be clear that Interlock researches real people by name and isn't a toy to publish online.
 - README: a notice at the top and a "Responsible use" section. Project rules (`CLAUDE.md`): a "What this is" section. `decisions.md` 11 records it and closes open question 7 (no shareable graph).

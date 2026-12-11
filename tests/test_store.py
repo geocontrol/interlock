@@ -156,3 +156,22 @@ def test_boards_leave_out_corporate_directors_and_ended_seats(store):
     assert [e["name"] for e, _ in shared_boards(store)] == ["Person Z"]
     assert [e["name"] for e, _ in shared_boards(store, people_only=False)][0] == "Example Secretarial Services Ltd"
     assert shared_boards(store, current=True) == []
+
+
+def test_controlling_body_suggested_as_same_organisation(store):
+    from interlock.graph import possible_controlling_bodies
+    from interlock.model import FoundClaim, Ref
+    museum = store.add_entity("Examplar", "org")
+    store.confirm(museum, Ref("wikidata", "Q9000500", "Examplar", "org"))
+    body = Ref("ch-psc", "PSC-1", "The Board of Trustees of the Examplar Gallery", "org")
+    trading = Ref("ch-company", "09000500", "Examplar Enterprises Ltd", "org")
+    gallery = Ref("ch-company", "09000501", "The Gallery Ltd", "org")
+    store.add_claims([
+        FoundClaim(subject=body, predicate="has_significant_control_over", object=trading,
+                   source="companies-house", record_id="p1", licence="x", url=""),
+        FoundClaim(subject=Ref("ch-officer", "O1", "Person A", "person"), predicate="director_of",
+                   object=gallery, source="companies-house", record_id="p2", licence="x", url=""),
+    ])
+    pairs = [(a["name"], b["name"]) for a, b in possible_controlling_bodies(store)]
+    # Not the trading company (extra word) and not "The Gallery Ltd" (only a generic word).
+    assert pairs == [("The Board of Trustees of the Examplar Gallery", "Examplar")]

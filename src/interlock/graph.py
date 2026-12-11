@@ -159,3 +159,37 @@ def possible_org_duplicates(store: Store) -> list[tuple[Row, Row]]:
                 if (schemes[a["id"]] | schemes[b["id"]]) & text_schemes:
                     out.append((a, b))
     return sorted(out, key=lambda t: t[0]["name"])
+
+
+# Words that describe a governing body rather than name it ("The Board of Trustees of X").
+BODY_WORDS = {"board", "of", "trustees", "trustee", "governors", "governing", "body", "council",
+              "and", "for"}
+# Words too common to identify an organisation on their own.
+GENERIC = {"gallery", "galleries", "museum", "museums", "trust", "foundation", "art", "arts", "society",
+           "fund", "group", "holdings", "trading", "enterprises", "services", "national", "royal",
+           "british", "london", "england", "charity", "association", "institute", "college", "friends"}
+
+
+def _core(name: str) -> set[str]:
+    from .sources.parliament import norm
+    return set(norm(name).split()) - BODY_WORDS
+
+
+def possible_controlling_bodies(store: Store) -> list[tuple[Row, Row]]:
+    """A controlling body named in Companies House's significant-control records (an ID of
+    its own there, but no company number), whose name contains another organisation's
+    name: 'The Board of Trustees of the Example Gallery' and 'Example Gallery'. Often the
+    same body under two records. Suggestions only."""
+    orgs = [e for e in store.entities() if e["type"] == "org"]
+    schemes = {e["id"]: {sc for sc, _ in store.identifiers(e["id"])} for e in orgs}
+    bodies = [e for e in orgs if schemes[e["id"]] == {"ch-psc"}]
+    out = []
+    for body in bodies:
+        core_b = _core(body["name"])
+        for other in orgs:
+            if other["id"] == body["id"] or "ch-psc" in schemes[other["id"]]:
+                continue
+            core_o = _core(other["name"])
+            if core_o and core_o <= core_b and core_o - GENERIC:
+                out.append((body, other))
+    return sorted(out, key=lambda t: (t[0]["name"], t[1]["name"]))

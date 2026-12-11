@@ -43,7 +43,7 @@ flowchart LR
 - **Who it's for:** a researcher or journalist working on their own machine, investigating influence, money and conflicts of interest.
 - **What it holds:** real names, roles, donations and register entries of living people, drawn from public sources. Public doesn't mean free of data protection: UK GDPR still applies, and the open licences (OGL, Open Parliament Licence) don't cover personal data.
 - **Where it lives:** in `~/.local/share/interlock/`, never in this repo, never on a hosted server. The viewer only answers on your own machine.
-- **Same name isn't same person.** Interlock never merges people by name. You confirm every match, and suggestions based on names are only suggestions.
+- **Same name isn't same person.** Interlock never merges people by name. You confirm every match, and suggestions based on names (`suggest`, `duplicates`) are only suggestions. Rejections are remembered.
 - **Before anything leaves your machine:** check each claim at its source record, keep only what the story needs, and have a lawful basis and a DPIA in place. An exported viewer page or CSV contains everyone in the project, not just the people you're writing about.
 - **Code and tests use made-up people only** ("Person A", "Example Holdings Ltd"). Docs, notes and commits describe real cases by role, never by name.
 
@@ -70,6 +70,8 @@ interlock claims "Person A"                # every link, with source and record 
 interlock claim reject 12 --reason "different person"
 interlock log                              # who decided what, and when
 interlock expand --all -s electoral-commission  # check every company in the project against the donations register
+interlock suggest                          # people who may be MPs, peers or political donors (by name: leads only)
+interlock suggest --review                 # confirm or reject each; confirmed IDs are followed by the next expand
 interlock boards --current                 # people on 2+ boards, counting only seats that haven't ended
 interlock view                             # the graph in your browser: filters, evidence, paths
 interlock view --export graph.html         # one self-contained page (holds personal data)
