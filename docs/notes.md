@@ -8,6 +8,11 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ## 11 December 2026
 
+### 15:41 · Viewer on the test case
+- The full test case (1,509 entities, 2,043 links) took **24 s** to lay out, with nothing on screen meanwhile.
+- Graphs with more than 800 links now **start with current roles only**: 475 entities, 1.7 s. The page says so, shows "Laying out…" while it works, and uses fewer layout passes on big graphs.
+- **Bug fixed:** a donation's end date is its last payment, so "current only" hid every donation. Donations, gifts, visits and payments now stay visible under that filter.
+
 ### 15:37 · First art-world test case
 Run in the user's own data folder (project `art-case`); nothing about it is committed beyond this description. Anchors: a national arts academy that is a registered charity and a company, and a national museum group (Wikidata) with its trading company (Companies House). Two steps out.
 

@@ -70,7 +70,7 @@ footer a{color:inherit}
   <h2>Show</h2>
   <label class="row">Lowest confidence
    <select id="f-conf" style="margin-left:auto"><option value="0">low</option><option value="1">medium</option><option value="2">high</option></select></label>
-  <label class="row"><input type="checkbox" id="f-current"> Current links only (no end date)</label>
+  <label class="row"><input type="checkbox" id="f-current"> Current roles only (hide ended appointments)</label>
   <label class="row"><input type="checkbox" id="f-isolated" checked> Hide entities with no links shown</label>
   <h2>Path</h2>
   <p class="muted" id="path-help">Pick an entity, then use “From here” and “To here” to find who links them.</p>
@@ -86,6 +86,8 @@ footer a{color:inherit}
 const EMBED = /*DATA*/null;
 const SOURCE_COLOURS = {"wikidata":"#8a94a8","companies-house":"#1f9e89","charity-commission":"#d98c1a","parliament":"#7b4fd6","electoral-commission":"#c2185b"};
 const CONF = {low:0, medium:1, high:2};
+// For these, the end date is the last payment, not a role ending, so "current only" keeps them.
+const EVENTS = new Set(["donated_to", "gave_gift_to", "funded_visit_of", "paid_by", "registered_interest_with"]);
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); for (const k of kids) e.append(k); return e; };
 const label = p => p.replace(/_/g, " ");
@@ -148,16 +150,30 @@ function build() {
   });
   cy.on("tap", "node", ev => showNode(ev.target));
   cy.on("tap", "edge", ev => showEdge(ev.target));
+  // Big graphs start with current links only: ended appointments are often most of them,
+  // and laying out everything takes a while. Untick the box to see the lot.
+  const big = data.edges.length > 800;
+  $("f-current").checked = big;
+  $("counts").textContent = `${data.nodes.length} entities · ${data.edges.length} links` + (big ? " · starting with current links only" : "");
   applyFilters(true);
-  $("counts").textContent = `${data.nodes.length} entities · ${data.edges.length} links`;
 }
 
 function layout() {
+  $("status").textContent = "Laying out the graph…";
+  setTimeout(runLayout, 30);  // let the message paint first
+}
+
+function runLayout() {
   const visible = cy.elements(":visible");
   const big = visible.nodes().length > 2500;
   visible.layout(big ? {name: "concentric", concentric: n => n.degree(), levelWidth: () => 3, animate: false}
-                     : {name: "cose", animate: false, randomize: true, nodeRepulsion: () => 400000, nodeOverlap: 40, idealEdgeLength: () => 90, edgeElasticity: () => 100, gravity: 0.3, numIter: 2500, componentSpacing: 80, padding: 30}).run();
+                     : {name: "cose", animate: false, randomize: true, nodeRepulsion: () => 400000, nodeOverlap: 40, idealEdgeLength: () => 90, edgeElasticity: () => 100, gravity: 0.3, numIter: visible.nodes().length > 500 ? 800 : 2500, componentSpacing: 80, padding: 30}).run();
   cy.fit(visible, 30);
+  showCounts();
+}
+
+function showCounts() {
+  $("status").textContent = `Showing ${cy.nodes(":visible").length} entities, ${cy.edges(":visible").length} links`;
 }
 
 function applyFilters(relayout) {
@@ -166,7 +182,7 @@ function applyFilters(relayout) {
   const floor = +$("f-conf").value, current = $("f-current").checked, hideIso = $("f-isolated").checked;
   const shownEdges = new Set(), linked = new Set();
   for (const e of data.edges) {
-    if (sources.has(e.source) && preds.has(e.predicate) && (CONF[e.confidence] ?? 0) >= floor && (!current || !e.end)) {
+    if (sources.has(e.source) && preds.has(e.predicate) && (CONF[e.confidence] ?? 0) >= floor && (!current || !e.end || EVENTS.has(e.predicate))) {
       shownEdges.add("e" + e.id); linked.add("n" + e.s); linked.add("n" + e.t);
     }
   }
@@ -174,9 +190,7 @@ function applyFilters(relayout) {
     cy.edges().forEach(edge => edge.style("display", shownEdges.has(edge.id()) ? "element" : "none"));
     cy.nodes().forEach(n => n.style("display", linked.has(n.id()) || !hideIso || n.data("mine") ? "element" : "none"));
   });
-  const vn = cy.nodes(":visible").length, ve = cy.edges(":visible").length;
-  $("status").textContent = `Showing ${vn} entities, ${ve} links`;
-  if (relayout) layout();
+  if (relayout) layout(); else showCounts();
   if (pathFrom && pathTo) findPaths();
 }
 
