@@ -12,6 +12,10 @@ from fakes import FakeSource  # noqa: E402
 def interlock_home(tmp_path, monkeypatch):
     """Every test gets its own empty data folder. Nothing touches ~/.local/share."""
     monkeypatch.setenv("INTERLOCK_HOME", str(tmp_path / "home"))
+    # Never read the real config or keys during tests.
+    monkeypatch.setenv("INTERLOCK_CONFIG", str(tmp_path / "no-config.yml"))
+    for var in ("INTERLOCK_COMPANIES_HOUSE_KEY", "INTERLOCK_CHARITY_COMMISSION_KEY"):
+        monkeypatch.delenv(var, raising=False)
     return tmp_path / "home"
 
 

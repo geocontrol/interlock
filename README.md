@@ -1,6 +1,6 @@
 # Interlock
 
-**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. The core and the Wikidata source work; the other registers and the viewer are next.
+**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. The core, Wikidata and Companies House work. The Charity Commission, Electoral Commission, Parliament registers and the viewer are next.
 
 Interlock will take a set of documents, find the people and organisations in them (businesses, political parties, interest groups, charities, funders), and show how they connect, using public information. For example: *Person A sits on the board of Company B and also advises Company C, which funds Group D.*
 
@@ -21,7 +21,7 @@ flowchart LR
   C[Corpus<br/>documents you supply<br/>version 2]:::planned -.-> X[Extract<br/>people, organisations,<br/>relationships]:::planned
   N[Names you type] --> R
   X -.-> R[Resolve<br/>match to Wikidata IDs;<br/>you confirm each one]
-  R --> E[Expand<br/>Wikidata ✓<br/>Companies House, Charity Commission,<br/>Electoral Commission, Parliament]
+  R --> E[Expand<br/>Wikidata ✓, Companies House ✓<br/>Charity Commission,<br/>Electoral Commission, Parliament]
   E --> G[(Claims graph<br/>every link has a source,<br/>date, record ID, licence)]
   H[Human review<br/>confirm or reject claims] --> G
   G --> P[Paths between two names,<br/>shared board seats]
@@ -42,7 +42,9 @@ interlock project new my-research          # data goes in ~/.local/share/interlo
 interlock add "Example Gallery Trust" --type org --hint "art museum"
 interlock add "Person A" --type person --hint "trustee"
 interlock resolve                          # shows Wikidata candidates; you pick, skip or say none
-interlock expand --depth 2                 # fetches links for confirmed entities
+interlock resolve -s companies-house       # match the same names to company numbers and officer IDs
+interlock expand --depth 2                 # fetches links for confirmed entities from every source
+interlock merge 4 17 --reason "same officer, same date of birth"   # you confirm duplicates
 interlock paths "Person A" "Example Media Group"
 interlock boards                           # people with board or leadership roles at 2+ organisations
 interlock claims "Person A"                # every link, with source and record ID
@@ -52,12 +54,26 @@ interlock export ./out                     # entities.csv and claims.csv
 interlock project delete my-research       # removes everything; lists exports to delete by hand
 ```
 
+**API keys** go in `~/.config/interlock/config.yml` (run `chmod 600` on it), or in environment variables:
+
+```yaml
+companies-house: <key>              # or INTERLOCK_COMPANIES_HOUSE_KEY
+charity-commission-primary: <key>   # or INTERLOCK_CHARITY_COMMISSION_KEY
+```
+
+Keys are never printed, cached or stored in a project, and tests never read them.
+
 Tests use made-up people and organisations and never touch the network: `pytest`.
 
 **Known limits of the Wikidata source:**
 - Coverage of board members and trustees is thin. For example, Wikidata records no board members for one major UK museum group. The UK registers (next on the list) matter more for that.
 - Anything that isn't a person counts as an organisation. Artworks and objects (anything with a creator, inventory number, collection or material) are skipped, with a warning showing how many.
 - The query service can be slow. Lookups are cached for 30 days, and each incoming-link question is sent separately so that one slow answer doesn't stop the rest.
+
+**Known limits of the Companies House source:**
+- One person can have several officer IDs, and people with significant control have no ID that works across companies. Interlock never merges these by name. When a source states two records share an ID (for example, Wikidata gives a company number), Interlock flags the possible duplicate and you decide with `interlock merge`.
+- Past appointments are included, with their end dates.
+- Requests are spaced at least 0.6 seconds apart (the limit is 600 per 5 minutes), and `expand` stops at 50 lookups by default.
 
 ## Documents
 - [docs/brainstorm.md](docs/brainstorm.md): ideas, open questions and options

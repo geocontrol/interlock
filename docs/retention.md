@@ -16,8 +16,9 @@ All stores below are **local**, under `~/.local/share/interlock/<project>/`. Non
 | `candidates` | Possible matches waiting for a decision | *Personal* (names, descriptions) | Until the entity is confirmed or marked no match | Deleted at that point | ✓ deleted on confirm or no match |
 | `claims` | Links with source, record ID, dates, licence, confidence, review state | *Personal* | As long as the project | Deleted with the project or its entity | ✓ `project delete`; cascades from entities |
 | `reviews` | Audit log: adds, confirms, merges, claim reviews, exports | Actor `local-user`; details can include names | As long as the project | Deleted with the project; append-only otherwise (triggers) | ✓ |
-| `cache` | Wikidata and register responses | *Personal* (public records) | 30 days, so registers stay current | Hard delete | ✓ swept every time the project opens |
+| `cache` | Wikidata and Companies House responses (bodies only; never request headers or keys) | *Personal* (public records) | 30 days, so registers stay current | Hard delete | ✓ swept every time the project opens |
 | Temp files | Text extracted from documents mid-run | Possibly | End of run | Deleted; swept on next run | ◌ |
 | Run logs | None yet: output goes to the terminal only | n/a | n/a | n/a | n/a |
 | Exports | CSV (FtM planned) | *Personal* | The user manages them; each export's path is recorded in `reviews` | User deletes; `project delete` lists them | ✓ |
+| API keys | `~/.config/interlock/config.yml` or environment variables, outside any project | No (credentials) | Until the user removes them | n/a | Never logged, cached or stored in a project; a warning is shown if the file is readable by others |
 | Third-party AI (claude-allowed corpora only) | Prompts containing document text | Possibly | Provider's terms: to check | Provider deletes | n/a |

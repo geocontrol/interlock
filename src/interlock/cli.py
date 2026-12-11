@@ -12,7 +12,9 @@ from . import paths
 from .export import export_csv
 from .graph import shared_boards, shortest_paths
 from .model import ENTITY_TYPES, Ref
-from .sources import Http, SourceError, Wikidata
+from . import config
+from .sources import CompaniesHouse, Http, SourceError, Wikidata
+from .sources.companies_house import MIN_INTERVAL as CH_INTERVAL
 from .store import Store
 
 app = typer.Typer(help="Find people and organisations and show how they connect.",
@@ -26,8 +28,28 @@ ProjectOpt = typer.Option(None, "--project", "-p", help="Project name (default: 
 
 
 def make_sources(store: Store) -> dict:
-    """Source adapters keyed by identifier scheme. Tests replace this."""
-    return {"wikidata": Wikidata(Http(store))}
+    """Source adapters keyed by name. Sources needing a key are left out without one.
+    Tests replace this."""
+    sources = {"wikidata": Wikidata(Http(store))}
+    ch_key = config.key("companies-house")
+    if ch_key:
+        sources["companies-house"] = CompaniesHouse(
+            Http(store, auth=(ch_key, ""), min_interval=CH_INTERVAL))
+    return sources
+
+
+def by_scheme(sources: dict) -> dict:
+    return {scheme: src for src in sources.values() for scheme in src.schemes}
+
+
+def get_source(sources: dict, name: str):
+    src = sources.get(name)
+    if src is None:
+        if name == "companies-house":
+            fail("Companies House needs an API key: add `companies-house: <key>` to "
+                 f"{config.path()} or set INTERLOCK_COMPANIES_HOUSE_KEY.")
+        fail(f"Unknown source '{name}'. Available: {', '.join(sources)}.")
+    return src
 
 
 def fail(msg: str) -> None:
@@ -170,13 +192,18 @@ def list_entities(status: Optional[str] = typer.Option(None, help="pending, conf
 
 @app.command()
 def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: ENTITY=ID, e.g. 3=Q42"),
-            source: str = typer.Option("wikidata", help="Source to match against."),
+            source: str = typer.Option("wikidata", "--source", "-s",
+                                       help="wikidata or companies-house"),
+            entity: list[str] = typer.Option([], "--entity", "-e",
+                                             help="Only these entities (name, ID or number)."),
             project: Optional[str] = ProjectOpt):
-    """Match pending names to source IDs. You confirm every match."""
+    """Match names to a source's IDs. You confirm every match.
+
+    With wikidata (the default), works through entities still pending. With another
+    source, works through the entities you added that have no ID from it yet.
+    """
     store = open_store(project)
-    src = make_sources(store).get(source)
-    if src is None:
-        fail(f"Unknown source '{source}'.")
+    src = get_source(make_sources(store), source)
 
     if pick:
         for p in pick:
@@ -186,17 +213,28 @@ def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: 
             ent = pick_entity(store, ent_text)
             cands = {c["value"]: c for c in store.candidates(ent["id"])}
             c = cands.get(value)
-            ref = Ref(source, value, c["label"] if c else value, c["type"] if c else "unknown",
+            if c is None and len(src.schemes) > 1:
+                fail(f"Run `interlock resolve -s {source} -e {ent['id']}` first, so the "
+                     f"ID type is known, or pick it interactively.")
+            scheme = c["scheme"] if c else src.schemes[0]
+            ref = Ref(scheme, value, c["label"] if c else value, c["type"] if c else "unknown",
                       c["description"] if c else "")
             eid = store.confirm(ent["id"], ref, how="pick-option")
-            typer.echo(f"#{eid} {ent['name']} = {source}:{value}")
+            typer.echo(f"#{eid} {ent['name']} = {scheme}:{value}")
         return
 
-    pending = store.entities("pending")
-    if not pending:
+    if entity:
+        todo = [pick_entity(store, e) for e in entity]
+    elif source == "wikidata":
+        todo = store.entities("pending")
+    else:
+        todo = [e for e in store.entities()
+                if e["added_by"] == "user" and e["status"] in ("pending", "confirmed")
+                and not set(store.identifiers(e["id"])) & set(src.schemes)]
+    if not todo:
         typer.echo("Nothing waiting to be matched.")
         return
-    for ent in pending:
+    for ent in todo:
         try:
             cands = src.search(ent["name"], ent["type"], ent["hint"])
         except SourceError as e:
@@ -209,67 +247,111 @@ def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: 
             continue
         rows = store.candidates(ent["id"])
         for i, c in enumerate(rows, 1):
-            typer.echo(f"  {i}. {c['label']} ({c['value']}, {c['type']}): {c['description'] or 'no description'}")
+            typer.echo(f"  {i}. {c['label']} ({c['scheme']}:{c['value']}, {c['type']}): "
+                       f"{c['description'] or 'no description'}")
         answer = typer.prompt("  Pick a number, s to skip, n for none of these, q to stop",
                               default="s").strip().lower()
         if answer == "q":
             break
         if answer == "n":
-            store.mark_no_match(ent["id"])
-            typer.echo("  Marked: no match.")
+            if source == "wikidata":
+                store.mark_no_match(ent["id"])
+            typer.echo("  Marked: no match." if source == "wikidata" else "  None of these.")
         elif answer.isdigit() and 1 <= int(answer) <= len(rows):
             c = rows[int(answer) - 1]
-            ref = Ref(source, c["value"], c["label"], c["type"], c["description"] or "")
+            ref = Ref(c["scheme"], c["value"], c["label"], c["type"], c["description"] or "")
             eid = store.confirm(ent["id"], ref, how="interactive")
-            typer.echo(f"  Confirmed #{eid} = {source}:{c['value']}")
+            typer.echo(f"  Confirmed #{eid} = {c['scheme']}:{c['value']}")
         else:
             typer.echo("  Skipped.")
 
 
 @app.command()
+def merge(keep: str = typer.Argument(..., help="Entity to keep (name, ID or number)."),
+          drop: str = typer.Argument(..., help="Entity to fold into it."),
+          reason: Optional[str] = typer.Option(None, help="Why you're sure they're the same."),
+          yes: bool = typer.Option(False, "--yes", help="Don't ask."),
+          project: Optional[str] = ProjectOpt):
+    """Confirm two entities are the same and merge them. Recorded in the log."""
+    store = open_store(project)
+    a, b = pick_entity(store, keep), pick_entity(store, drop)
+    if a["id"] == b["id"]:
+        fail("Those are the same entity already.")
+    ids_a = ", ".join(f"{k}:{v}" for k, v in store.identifiers(a["id"]).items()) or "no IDs"
+    ids_b = ", ".join(f"{k}:{v}" for k, v in store.identifiers(b["id"]).items()) or "no IDs"
+    if not yes and not typer.confirm(
+            f"Merge #{b['id']} {b['name']} ({ids_b}) into #{a['id']} {a['name']} ({ids_a})?"):
+        raise typer.Exit(1)
+    store.merge(a["id"], b["id"], reason)
+    typer.echo(f"Merged #{b['id']} into #{a['id']}.")
+
+
+@app.command()
 def expand(depth: int = typer.Option(1, min=1, max=3, help="How many steps out to follow."),
            max_lookups: int = typer.Option(50, help="Stop after this many source lookups."),
+           only: Optional[str] = typer.Option(None, "--source", "-s", help="Only this source."),
            project: Optional[str] = ProjectOpt):
     """Fetch known links for confirmed entities from each source."""
     store = open_store(project)
     sources = make_sources(store)
+    if only:
+        sources = {only: get_source(sources, only)}
+    schemes = by_scheme(sources)
     frontier = [e["id"] for e in store.entities("confirmed")]
-    done: set[int] = set()
+    done: set[tuple[int, str]] = set()
     lookups = 0
     for level in range(1, depth + 1):
         found_ids: list[int] = []
         for eid in frontier:
-            if eid in done:
-                continue
-            done.add(eid)
             ent = store.entity(eid)
             if ent is None:
                 continue
-            for scheme, value in store.identifiers(eid).items():
-                src = sources.get(scheme)
-                if src is None:
-                    continue
-                if lookups >= max_lookups:
-                    typer.secho(f"Stopped at {max_lookups} lookups; run again or raise --max-lookups.",
-                                fg=typer.colors.YELLOW)
-                    return
-                lookups += 1
-                try:
-                    found = src.links(Ref(scheme, value, ent["name"], ent["type"]))
-                except SourceError as e:
-                    typer.secho(f"  {ent['name']}: {e}", fg=typer.colors.YELLOW)
-                    continue
-                for w in getattr(src, "warnings", []):
-                    typer.secho(f"  warning: {w}", fg=typer.colors.YELLOW)
-                new_c, new_e = store.add_claims(found)
-                typer.echo(f"  [{level}] {ent['name']}: {len(found)} links from {scheme}"
-                           f" ({new_c} new claims, {new_e} new entities)")
-                for f in found:
-                    for ref in (f.subject, f.object):
-                        rid = store.entity_for_ref(ref)
-                        if rid is not None and rid not in done:
-                            found_ids.append(rid)
-        frontier = found_ids
+            # Identifiers can grow while we work (Wikidata may give a company number),
+            # so keep going until every identifier of this entity has been looked up.
+            while True:
+                todo = [(s, v) for s, v in store.identifiers(eid).items()
+                        if s in schemes and (eid, s) not in done]
+                if not todo:
+                    break
+                for scheme, value in todo:
+                    done.add((eid, scheme))
+                    src = schemes[scheme]
+                    if lookups >= max_lookups:
+                        typer.secho(f"Stopped at {max_lookups} lookups; run again or raise "
+                                    "--max-lookups.", fg=typer.colors.YELLOW)
+                        return
+                    lookups += 1
+                    ref = Ref(scheme, value, ent["name"], ent["type"])
+                    try:
+                        found = src.links(ref)
+                    except SourceError as e:
+                        typer.secho(f"  {ent['name']}: {e}", fg=typer.colors.YELLOW)
+                        continue
+                    for w in getattr(src, "warnings", []):
+                        typer.secho(f"  warning: {w}", fg=typer.colors.YELLOW)
+                    new_c, new_e = store.add_claims(found)
+                    typer.echo(f"  [{level}] {ent['name']}: {len(found)} links from {src.name}"
+                               f" ({new_c} new claims, {new_e} new entities)")
+                    if hasattr(src, "same_as"):
+                        try:
+                            others = src.same_as(ref)
+                        except SourceError:
+                            others = []
+                        for other in others:
+                            dup = store.link_identifier(eid, other, via=f"{scheme}:{value}")
+                            if dup is not None:
+                                d = store.entity(dup)
+                                typer.secho(
+                                    f"  possible duplicate: #{eid} {ent['name']} and #{dup} "
+                                    f"{d['name']} share {other.scheme}:{other.value}. If they're "
+                                    f"the same, run `interlock merge {eid} {dup}`.",
+                                    fg=typer.colors.YELLOW)
+                    for f in found:
+                        for r in (f.subject, f.object):
+                            rid = store.entity_for_ref(r)
+                            if rid is not None and rid != eid:
+                                found_ids.append(rid)
+        frontier = list(dict.fromkeys(found_ids))
     typer.echo(f"Done: {lookups} lookups.")
 
 

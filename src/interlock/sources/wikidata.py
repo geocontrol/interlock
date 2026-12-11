@@ -13,7 +13,7 @@ organisation as a board seat"), because the Action API can't answer that.
 from __future__ import annotations
 
 from ..model import Candidate, FoundClaim, Ref
-from .base import Http, SourceError
+from .base import Http, SourceError, rank_candidates
 
 API = "https://www.wikidata.org/w/api.php"
 SPARQL = "https://query.wikidata.org/sparql"
@@ -92,8 +92,28 @@ def _is_human(entity: dict) -> bool:
     return any(_target(s) == HUMAN for s in entity.get("claims", {}).get("P31", []))
 
 
+# Wikidata properties holding other sources' IDs for the same entity.
+SAME_AS = {
+    "P2622": "ch-company",  # Companies House company ID
+    "P5297": "ch-officer",  # Companies House officer ID
+}
+
+
+def _string_values(statements: list) -> list[str]:
+    out = []
+    for st in statements:
+        if st.get("rank") == "deprecated":
+            continue
+        dv = st.get("mainsnak", {}).get("datavalue")
+        if dv and dv.get("type") == "string":
+            out.append(dv["value"])
+    return out
+
+
 class Wikidata:
+    name = "wikidata"
     scheme = "wikidata"
+    schemes = ("wikidata",)
     licence = LICENCE
 
     def __init__(self, http: Http, limit: int = 500):
@@ -123,21 +143,19 @@ class Wikidata:
         if not hits:
             return []
         ents = self._entities([h["id"] for h in hits], props="claims")
-        hint_words = {w for w in (hint or "").lower().split() if len(w) > 2}
+        refs = [Ref(self.scheme, h["id"], h.get("label", h["id"]),
+                    "person" if _is_human(ents.get(h["id"], {})) else "org",
+                    h.get("description", "")) for h in hits]
+        return rank_candidates(refs, type, hint)
+
+    def same_as(self, ref: Ref) -> list[Ref]:
+        """Other sources' IDs that Wikidata records for this entity (e.g. company number)."""
+        ent = self._entities([ref.value], props="claims").get(ref.value, {})
         out = []
-        for rank, h in enumerate(hits):
-            qid = h["id"]
-            ref_type = "person" if _is_human(ents.get(qid, {})) else "org"
-            desc = h.get("description", "")
-            score = 1.0 - rank / (len(hits) + 1)
-            if type != "unknown" and ref_type != type:
-                score *= 0.3  # keep it visible, but lower
-            if hint_words and hint_words & set(desc.lower().split()):
-                score += 0.3  # the description shares words with the user's hint
-            out.append(Candidate(Ref(self.scheme, qid, h.get("label", qid), ref_type, desc), score))
-        top = max(c.score for c in out)
-        out = [Candidate(c.ref, round(c.score / top, 3)) for c in out]
-        return sorted(out, key=lambda c: -c.score)
+        for pid, scheme in SAME_AS.items():
+            for value in _string_values(ent.get("claims", {}).get(pid, [])):
+                out.append(Ref(scheme, value, ref.label, ref.type, f"from Wikidata {pid}"))
+        return out
 
     def _incoming(self, qid: str) -> list[tuple[str, str, str]]:
         """(property, other entity, statement id) for statements pointing at qid.

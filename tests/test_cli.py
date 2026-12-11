@@ -98,3 +98,39 @@ def test_no_project_gives_clear_error():
 def test_bad_project_name():
     result = runner.invoke(app, ["project", "new", "../escape"])
     assert result.exit_code == 1
+
+
+def test_companies_house_without_key_explains(fake_source):
+    run("project", "new", "demo")
+    result = runner.invoke(app, ["resolve", "-s", "companies-house"])
+    assert result.exit_code == 1
+    assert "needs an API key" in result.output
+
+
+def test_merge_is_confirmed_and_logged(fake_source):
+    run("project", "new", "demo")
+    run("add", "Person A")
+    run("add", "A. Person")
+    run("merge", "1", "2", "--yes", "--reason", "same register entry")
+    assert "#2" not in run("list")
+    assert "merge_confirmed" in run("log")
+
+
+def test_same_as_links_ids_and_flags_duplicates(fake_source, monkeypatch):
+    from fakes import HOLDINGS
+    from interlock.model import Ref
+
+    # Wikidata says Example Holdings has company number 09000001.
+    fake_source.same_as = lambda ref: (
+        [Ref("ch-company", "09000001", ref.label, "org")] if ref.value == HOLDINGS.value else [])
+    run("project", "new", "demo")
+    run("add", "Example Holdings Ltd", "--type", "org")
+    run("add", "EXAMPLE HOLDINGS LTD", "--type", "org")
+    run("resolve", "--pick", "1=Q9000102")
+    from interlock import paths
+    from interlock.store import Store
+    s = Store(paths.db_path("demo"))
+    s.confirm(2, Ref("ch-company", "09000001", "EXAMPLE HOLDINGS LTD", "org"))
+    s.close()
+    out = run("expand")
+    assert "possible duplicate: #1" in out and "interlock merge 1 2" in out

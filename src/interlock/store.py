@@ -220,6 +220,37 @@ class Store:
                         label=ref.label, how=how)
         return eid
 
+    def link_identifier(self, eid: int, ref: Ref, via: str) -> int | None:
+        """Attach another source's ID to an entity, as stated by a source (e.g. Wikidata
+        records a company number). Returns the id of a *different* entity that already
+        holds this ID, if any: that's a possible duplicate for a person to merge, and it
+        is never merged automatically."""
+        with self.db:
+            owner = self.entity_for_ref(ref)
+            if owner is not None:
+                return owner if owner != eid else None
+            self.db.execute(
+                "INSERT INTO identifiers (entity_id, scheme, value) VALUES (?, ?, ?)",
+                (eid, ref.scheme, ref.value),
+            )
+            self._audit("link_id", "entity", eid, scheme=ref.scheme, value=ref.value, via=via)
+        return None
+
+    def merge(self, keep: int, drop: int, reason: str | None = None) -> None:
+        """A person confirms two entities are the same. `drop` is folded into `keep`."""
+        if keep == drop:
+            raise ValueError("Can't merge an entity with itself.")
+        if self.entity(keep) is None or self.entity(drop) is None:
+            raise KeyError("No such entity.")
+        with self.db:
+            dropped = self.entity(drop)["name"]
+            self._merge(keep, drop)
+            self.db.execute(
+                "UPDATE entities SET status = CASE WHEN status = 'identified' THEN 'confirmed'"
+                " ELSE status END WHERE id = ?", (keep,))
+            self._audit("merge_confirmed", "entity", keep, merged=drop, merged_name=dropped,
+                        reason=reason)
+
     def mark_no_match(self, eid: int) -> None:
         with self.db:
             self.db.execute("UPDATE entities SET status = 'no_match' WHERE id = ?", (eid,))

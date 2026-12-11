@@ -35,7 +35,9 @@ def claim(s, p, o, conf, n):
 
 
 class FakeSource:
+    name = W
     scheme = W
+    schemes = (W,)
     licence = "CC0-1.0"
 
     def __init__(self):

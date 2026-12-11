@@ -2,9 +2,9 @@
 
 *11 December 2026. Agreed; building on `feature/v1-core`.*
 
-**Progress (13:45, 11 December):**
-- Done: projects, add, resolve (interactive and `--pick`), expand, paths, boards, claims, claim confirm/reject, log, CSV export, project delete. Wikidata source. 24 tests. CI.
-- Next: Companies House, Charity Commission, Electoral Commission, the Parliament registers, the viewer, FtM export, erasing a single entity.
+**Progress (updated 11 December):**
+- Done: projects, add, resolve (interactive and `--pick`, per source), expand, merge, paths, boards, claims, claim confirm/reject, log, CSV export, project delete. Wikidata and Companies House sources; Wikidata's company and officer IDs link the two by ID. 35 tests. CI.
+- Next: Charity Commission, Electoral Commission, the Parliament registers, the viewer, FtM export, erasing a single entity.
 
 ## What it does
 ```
