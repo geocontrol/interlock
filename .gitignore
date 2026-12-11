@@ -1,0 +1,19 @@
+# Working data never goes in this public repo
+workspace/
+corpora/
+data/
+*.db
+*.sqlite
+*.sqlite3
+exports/
+cache/
+.env
+.env.*
+!.env.example
+# Python / Node
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+dist/
+.pytest_cache/
