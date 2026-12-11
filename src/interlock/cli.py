@@ -573,7 +573,8 @@ def view(port: int = typer.Option(0, help="Port to listen on (default: any free 
         counts = export_html(store, export)
         store.close()
         typer.echo(f"Wrote {export} ({counts['entities']} entities, {counts['claims']} links). It holds "
-                   "personal data: share it only where you have a basis to.")
+                   "real people's names and roles: personal data and research working material. "
+                   "Keep it on your machine; don't publish or post it.")
         return
     db = store.path
     store.close()

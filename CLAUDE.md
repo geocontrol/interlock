@@ -2,6 +2,10 @@
 
 These come first. The general service rules follow below.
 
+## What this is
+- **Interlock researches real people by name.** Its working data is personal data about living people, and its outputs (graphs, the viewer, exports) are research working material for the user, not something to publish.
+- Never build features that publish or host project data (public viewers, share links, uploads to online services) without the user asking and a DPIA in place. Docs and UI say plainly that results are personal data and that links are leads to verify.
+
 ## Data stays out of this repo
 - **This repo is public.** Never commit real personal data. That means no corpora, extracted people or organisations, graphs, caches or exports about real people. Fixtures and tests use **synthetic** people and organisations (for example "Person A", "Example Holdings Ltd").
 - Working data lives outside the repo, by default in `~/.local/share/interlock/<project>/`. The repo's `.gitignore` also blocks `workspace/`, `corpora/`, `*.db` and `.env`.

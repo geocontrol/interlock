@@ -8,6 +8,11 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ## 11 December 2026
 
+### 19:07 · Research tool, not a publishing tool
+- The user asked for the docs to be clear that Interlock researches real people by name and isn't a toy to publish online.
+- README: a notice at the top and a "Responsible use" section. Project rules (`CLAUDE.md`): a "What this is" section. `decisions.md` 11 records it and closes open question 7 (no shareable graph).
+- The viewer shows a notice under the header on every page, including exported ones; `view` and `view --export` say the same in the terminal.
+
 ### 15:41 · Viewer on the test case
 - The full test case (1,509 entities, 2,043 links) took **24 s** to lay out, with nothing on screen meanwhile.
 - Graphs with more than 800 links now **start with current roles only**: 475 entities, 1.7 s. The page says so, shows "Laying out…" while it works, and uses fewer layout passes on big graphs.

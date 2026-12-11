@@ -37,6 +37,7 @@ def test_export_is_self_contained_and_recorded(store, tmp_path):
     html = out.read_text()
     assert counts == {"entities": 6, "claims": 4}
     assert "Cytoscape Consortium" in html  # library inlined
+    assert "Research working file" in html and "don’t publish" in html
     assert "Example Holdings Ltd" in html
     assert "<script src=" not in html and "cdnjs" not in html and "googleapis" not in html
     assert "connect-src 'self'" in html  # page CSP blocks outside requests

@@ -74,4 +74,4 @@ This is the hardest part. Risks and ideas:
 4. **Smallest useful first version.** Suggestion: names in (a list you type, no corpus yet), Wikidata and Companies House lookups, a claims graph, a viewer with paths between names. Extracting from documents comes second.
 5. **Tomorrow's hack day.** Try anything there, or keep Interlock separate for now?
 6. **A list of names to watch.** Should it run again on a schedule and report new links? That raises the retention stakes.
-7. **Sharing results.** Exported reports with evidence only, or a shareable graph? A shareable graph about real people needs care.
+7. ~~**Sharing results.**~~ Decided 11 December (`decisions.md` 11): no shareable graph. Interlock is a research tool; outputs are working material, and anything published is checked and reviewed first.

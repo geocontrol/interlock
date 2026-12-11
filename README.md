@@ -4,6 +4,10 @@
 
 Interlock will take a set of documents, find the people and organisations in them (businesses, political parties, interest groups, charities, funders), and show how they connect, using public information. For example: *Person A sits on the board of Company B and also advises Company C, which funds Group D.*
 
+> **Interlock researches real people.** It looks up living people by their real names in public registers and links them to organisations, money and politics. Everything it produces (projects, graphs, the viewer, exports) is **personal data and research working material** for the person doing the research.
+>
+> It is **not** a graph to publish or a toy to put online. Don't host the viewer, post exports, or share a project's graph as it stands. A link in the registers is a lead to check, not a finding: names get confused, roles end, and register entries can be wrong. Anything published from this research goes through the usual checks first: a lawful basis under UK GDPR (legitimate interests or the journalism exemption), a DPIA for any shared or hosted use, verification of each claim at its source, and editorial or legal review. See [Responsible use](#responsible-use).
+
 The name comes from *interlocking directorates*, the research term for people who sit on several boards.
 
 It's built for two uses:
@@ -33,6 +37,15 @@ flowchart LR
 - **Runs locally.** A command-line tool and a graph viewer on your own machine.
 - **Every corpus has a model policy:** `local-only` (local models only, nothing leaves the machine) or `claude-allowed`.
 - **Working data never goes in this repo.** It's stored in `~/.local/share/interlock/`. See `CLAUDE.md`.
+
+## Responsible use
+
+- **Who it's for:** a researcher or journalist working on their own machine, investigating influence, money and conflicts of interest.
+- **What it holds:** real names, roles, donations and register entries of living people, drawn from public sources. Public doesn't mean free of data protection: UK GDPR still applies, and the open licences (OGL, Open Parliament Licence) don't cover personal data.
+- **Where it lives:** in `~/.local/share/interlock/`, never in this repo, never on a hosted server. The viewer only answers on your own machine.
+- **Same name isn't same person.** Interlock never merges people by name. You confirm every match, and suggestions based on names are only suggestions.
+- **Before anything leaves your machine:** check each claim at its source record, keep only what the story needs, and have a lawful basis and a DPIA in place. An exported viewer page or CSV contains everyone in the project, not just the people you're writing about.
+- **Code and tests use made-up people only** ("Person A", "Example Holdings Ltd"). Docs, notes and commits describe real cases by role, never by name.
 
 ## Using it
 

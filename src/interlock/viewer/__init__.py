@@ -132,6 +132,7 @@ def serve(db_path: Path, port: int = 0, open_browser: bool = True, echo=print) -
     url = f"http://127.0.0.1:{server.server_address[1]}/{token}/"
     echo(f"Viewer running at {url}")
     echo("Only this machine can reach it, and only with that link. Press Ctrl+C to stop.")
+    echo("It shows real people's names and roles: research working material, not for publishing.")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:

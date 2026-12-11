@@ -14,5 +14,7 @@
 9. **Hand test case: a public art-world one,** such as the trustee board of a major public museum. Results stay local; nothing about the case is committed apart from a role-level description.
 10. **Kept separate from the 12 December Media Hack Day.** The focus there is iscc-match; ideas from the day are noted for later.
 
+11. **A research tool, not a publishing tool** (11 December). Interlock researches real people by name; its graphs, viewer and exports are personal data and working material for the researcher. It doesn't publish or host graphs. Anything published from the research is checked at source and goes through a lawful basis, a DPIA for shared or hosted use, and editorial or legal review. This answers open question 7 in `brainstorm.md`.
+
 ## Still to decide
 See the open questions in `brainstorm.md`.
