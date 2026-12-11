@@ -8,6 +8,11 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ## 11 December 2026
 
+### 14:42 · Parliament APIs covered by the licence (check 3 done)
+- The user read the Parliamentary API page on the developer hub: "All data is made available under the Open Parliament Licence." That covers the Members' Interests API and the Members API.
+- No rate limits stated. Requests will be spaced out, with back-off on 429, as for the other sources.
+- Still open: check 4 (is there an API for the Lords' register of interests?) and check 1 (Electoral Commission).
+
 ### 14:41 · Open Parliament Licence confirmed (check 2 done)
 - The user read the licence page. It's **version 3.0**. Reuse, adaptation and commercial use are allowed.
 - **Attribution required:** *"Contains Parliamentary information licensed under the Open Parliament Licence v3.0."* plus a link to the licence where possible. No suggestion of endorsement, and no use of the Royal Arms or the Portcullis.
@@ -69,7 +74,7 @@ The automated check couldn't read these pages. For each one, note the licence na
    - Look for the footer links "Copyright", "Terms" or "Using our data" on the search site or on electoralcommission.org.uk.
    - Find out: is the data under the Open Government Licence v3.0? Is there an export (CSV) or API, and does it have terms of use? Are there any limits on reusing donor names?
 2. ~~**Open Parliament Licence.**~~ Done 11 December: v3.0, attribution statement recorded in `sources.md`.
-3. **Register of Members' Financial Interests API.** https://interests-api.parliament.uk/ (readable, but it states no licence).
+3. ~~**Register of Members' Financial Interests API.**~~ Done 11 December: the developer hub says all Parliament API data is under the Open Parliament Licence. Original note: https://interests-api.parliament.uk/ (readable, but it states no licence).
    - Look for a "Terms", "Licence" or "Copyright" link, or a licence field in its OpenAPI specification (linked from the page).
    - Find out: does the page or spec say the Open Parliament Licence covers this API? (The licence itself is now confirmed.) Are there rate limits?
 4. **Lords' interests.** https://members-api.parliament.uk/ (readable; no Lords interests endpoint listed on the front page).
