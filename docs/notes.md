@@ -8,6 +8,13 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ## 11 December 2026
 
+### 15:18 · Graph viewer
+- **`interlock view`** serves the project's graph on 127.0.0.1 only, at a link with a random token; other paths return 404. No request logging, `no-store` caching and a content security policy that blocks outside requests.
+- **Cytoscape.js 3.30.2 (MIT) is bundled** in the package with its licence, so the page loads nothing from the internet. `view --export file.html` writes one self-contained page and records the export in the audit log.
+- **The page:** filters by source, kind of link, lowest confidence and current links; an evidence panel for each person and link (record, dates, licence, quote, source link); shortest paths between two picked entities (up to 5), with evidence for each step. Low-confidence links are dashed; entities you added or confirmed are ringed. Rejected links are left out.
+- **Checked in headless Chrome** with made-up data: search, path (5 steps), evidence, filters all worked; no outside requests, no script errors. Names are escaped so a name can't break out of the page's script.
+- 72 tests.
+
 ### 15:06 · Electoral Commission source (from the user's export)
 - **No licence statement on the search site.** The user couldn't find one, but the site has an "Export CSV" option. Interlock reads that export; it never fetches from the site. Exports say "licence to be confirmed".
 - **The export is the whole register:** 95,142 donations, 2001–2026, 29 columns.

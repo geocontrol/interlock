@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Interlock viewer</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#070f26);--panel:light-dark(#fff,#0e1a3a);--ink:light-dark(#0b1f4b,#e8ecf6);--soft:light-dark(#4a5878,#a9b4cf);--line:light-dark(#d6dcea,#22305a);--acc:#e0115f;--band:#0b1f4b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}
+header{background:var(--band);color:#fff;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 14px}
+header h1{font-size:17px;margin:0;font-weight:700}
+header .counts{color:#c9d3ea;font-size:13px}
+header form{display:flex;gap:6px;margin-left:auto}
+input,select,button{font:inherit;font-size:14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 9px;min-height:36px}
+header input{width:min(260px,50vw)}
+button{cursor:pointer}
+button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+header button{background:#1a2f66;color:#fff;border-color:#2c4486}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+main{display:grid;grid-template-columns:240px minmax(0,1fr) 340px;min-height:0}
+aside{background:var(--panel);overflow:auto;padding:12px 14px;border-right:1px solid var(--line)}
+#details{border-right:0;border-left:1px solid var(--line)}
+#cy{min-height:0;position:relative}
+h2{font-size:14px;margin:14px 0 6px;color:var(--soft);font-weight:600}
+h2:first-child{margin-top:0}
+label.row{display:flex;gap:7px;align-items:center;padding:3px 0;font-size:14px;cursor:pointer}
+label.row input{min-height:auto}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;flex:none}
+.n{color:var(--soft);font-size:12px;margin-left:auto}
+.muted{color:var(--soft);font-size:13px}
+.ids a,.ids span{display:inline-block;margin:2px 6px 2px 0;font-size:13px}
+code{font-size:12.5px;overflow-wrap:anywhere}
+ul.claims{list-style:none;padding:0;margin:6px 0}
+ul.claims li{padding:7px 0;border-top:1px solid var(--line);font-size:13.5px}
+.pred{font-weight:600}
+.link{background:none;border:0;padding:0;min-height:0;color:inherit;text-decoration:underline;text-decoration-color:var(--acc);text-underline-offset:2px;cursor:pointer;font-size:inherit;text-align:left}
+.tag{display:inline-block;font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-right:4px;color:var(--soft)}
+.tag.low{border-color:var(--acc);color:var(--acc)}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+blockquote{margin:6px 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--soft);font-size:13.5px}
+footer{background:var(--panel);border-top:1px solid var(--line);padding:6px 14px;font-size:12px;color:var(--soft);max-height:5.5em;overflow:auto}
+footer a{color:inherit}
+#status{position:absolute;top:12px;right:12px;z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:12.5px;color:var(--soft)}
+#legend{position:absolute;left:12px;bottom:12px;z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;color:var(--soft);display:flex;flex-wrap:wrap;gap:4px 12px;max-width:calc(100% - 24px)}
+#legend i{display:inline-block;width:18px;border-top:2px solid currentColor;vertical-align:middle;margin-right:4px}
+@media(max-width:900px){body{overflow:auto;height:auto}main{grid-template-columns:1fr}#cy{height:70vh}aside{border:0;border-bottom:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Interlock · <span id="project"></span></h1>
+ <span class="counts" id="counts">Loading…</span>
+ <form id="find" role="search">
+  <input id="q" type="search" placeholder="Find a name" aria-label="Find a name" autocomplete="off">
+  <button type="submit">Find</button>
+  <button type="button" id="fit" title="Fit the graph to the window">Fit</button>
+  <button type="button" id="relayout" title="Lay the graph out again">Re-lay out</button>
+  <button type="button" id="reload" title="Fetch the latest data from the project">Reload</button>
+ </form>
+</header>
+<main>
+ <aside id="filters" aria-label="Filters">
+  <h2>Sources</h2><div id="f-sources"></div>
+  <h2>Kinds of link</h2><div id="f-preds"></div>
+  <h2>Show</h2>
+  <label class="row">Lowest confidence
+   <select id="f-conf" style="margin-left:auto"><option value="0">low</option><option value="1">medium</option><option value="2">high</option></select></label>
+  <label class="row"><input type="checkbox" id="f-current"> Current links only (no end date)</label>
+  <label class="row"><input type="checkbox" id="f-isolated" checked> Hide entities with no links shown</label>
+  <h2>Path</h2>
+  <p class="muted" id="path-help">Pick an entity, then use “From here” and “To here” to find who links them.</p>
+  <div class="btns"><button type="button" id="clear-path">Clear path</button></div>
+ </aside>
+ <div id="cy" aria-label="Graph of people and organisations"><div id="legend"></div><div id="status"></div></div>
+ <aside id="details" aria-live="polite"><p class="muted">Click a person, organisation or link to see its evidence.</p></aside>
+</main>
+<footer id="attribution"></footer>
+<!--CYTOSCAPE-->
+<script>
+{
+const EMBED = /*DATA*/null;
+const SOURCE_COLOURS = {"wikidata":"#8a94a8","companies-house":"#1f9e89","charity-commission":"#d98c1a","parliament":"#7b4fd6","electoral-commission":"#c2185b"};
+const CONF = {low:0, medium:1, high:2};
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, props); for (const k of kids) e.append(k); return e; };
+const label = p => p.replace(/_/g, " ");
+let data = null, cy = null, pathFrom = null, pathTo = null;
+
+function colourFor(src) { return SOURCE_COLOURS[src] || "#888"; }
+
+function build() {
+  $("project").textContent = data.project;
+  const sources = {}, preds = {};
+  for (const e of data.edges) { sources[e.source] = (sources[e.source] || 0) + 1; preds[e.predicate] = (preds[e.predicate] || 0) + 1; }
+  const box = (id, name, n, colour) => {
+    const input = el("input", {type: "checkbox", checked: true, value: name});
+    input.dataset.group = id;
+    const row = el("label", {className: "row"}, input);
+    if (colour) { const sw = el("span", {className: "sw"}); sw.style.background = colour; row.append(sw); }
+    row.append(el("span", {textContent: label(name)}), el("span", {className: "n", textContent: n}));
+    return row;
+  };
+  $("f-sources").replaceChildren(...Object.keys(sources).sort().map(s => box("sources", s, sources[s], colourFor(s))));
+  $("f-preds").replaceChildren(...Object.entries(preds).sort((a, b) => b[1] - a[1]).map(([p, n]) => box("preds", p, n)));
+  $("legend").replaceChildren(
+    ...Object.keys(sources).sort().map(s => { const sp = el("span"); const i = el("i"); i.style.color = colourFor(s); sp.append(i, label(s)); return sp; }),
+    el("span", {textContent: "dashed = low confidence · ringed = you added or confirmed"}));
+  const foot = $("attribution");
+  foot.replaceChildren();
+  for (const a of data.attribution) {
+    const p = el("div");
+    p.append(el("b", {textContent: a.source + ": "}), a.statement + " ");
+    if (a.link) p.append(el("a", {href: a.link, textContent: "Licence", rel: "noopener noreferrer", target: "_blank"}));
+    foot.append(p);
+  }
+  foot.append(el("div", {textContent: data.personal_data_note}));
+
+  const elements = [];
+  for (const n of data.nodes) elements.push({group: "nodes", data: {id: "n" + n.id, name: n.name, type: n.type, deg: n.degree, mine: n.added_by === "user" || n.status === "confirmed" ? 1 : 0}});
+  for (const e of data.edges) elements.push({group: "edges", data: {id: "e" + e.id, source: "n" + e.s, target: "n" + e.t, predicate: label(e.predicate), src: e.source, colour: colourFor(e.source), conf: CONF[e.confidence] ?? 0, confirmed: e.review === "confirmed" ? 1 : 0}});
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const ink = dark ? "#e8ecf6" : "#0b1f4b";
+  if (cy) cy.destroy();
+  cy = cytoscape({
+    container: $("cy"), elements, wheelSensitivity: 0.25, minZoom: 0.05, maxZoom: 4,
+    style: [
+      {selector: "node", style: {"label": "data(name)", "font-size": 10, "min-zoomed-font-size": 7, "color": ink,
+        "text-valign": "bottom", "text-margin-y": 3, "text-wrap": "ellipsis", "text-max-width": 140,
+        "width": "mapData(deg, 0, 40, 12, 44)", "height": "mapData(deg, 0, 40, 12, 44)", "background-color": "#2f5bd3"}},
+      {selector: "node[type = 'org']", style: {"shape": "round-rectangle", "background-color": "#1f9e89"}},
+      {selector: "node[type = 'unknown']", style: {"background-color": "#8a94a8"}},
+      {selector: "node[mine = 1]", style: {"border-width": 3, "border-color": "#e0115f"}},
+      {selector: "edge", style: {"curve-style": "bezier", "width": 1.3, "line-color": "data(colour)", "target-arrow-color": "data(colour)",
+        "target-arrow-shape": "triangle", "arrow-scale": 0.7, "label": "data(predicate)", "font-size": 8, "min-zoomed-font-size": 9,
+        "color": ink, "text-rotation": "autorotate", "text-background-color": dark ? "#070f26" : "#f4f6fb", "text-background-opacity": 0.8, "text-background-padding": 1}},
+      {selector: "edge[conf = 0]", style: {"line-style": "dashed"}},
+      {selector: "edge[confirmed = 1]", style: {"width": 3}},
+      {selector: ".faded", style: {"opacity": 0.12}},
+      {selector: ".path", style: {"line-color": "#e0115f", "target-arrow-color": "#e0115f", "width": 4, "z-index": 10, "opacity": 1}},
+      {selector: "node.path", style: {"border-width": 4, "border-color": "#e0115f", "opacity": 1}},
+      {selector: ":selected", style: {"overlay-color": "#e0115f", "overlay-opacity": 0.18, "overlay-padding": 6}},
+    ],
+  });
+  cy.on("tap", "node", ev => showNode(ev.target));
+  cy.on("tap", "edge", ev => showEdge(ev.target));
+  applyFilters(true);
+  $("counts").textContent = `${data.nodes.length} entities · ${data.edges.length} links`;
+}
+
+function layout() {
+  const visible = cy.elements(":visible");
+  const big = visible.nodes().length > 2500;
+  visible.layout(big ? {name: "concentric", concentric: n => n.degree(), levelWidth: () => 3, animate: false}
+                     : {name: "cose", animate: false, randomize: true, nodeRepulsion: () => 400000, nodeOverlap: 40, idealEdgeLength: () => 90, edgeElasticity: () => 100, gravity: 0.3, numIter: 2500, componentSpacing: 80, padding: 30}).run();
+  cy.fit(visible, 30);
+}
+
+function applyFilters(relayout) {
+  const on = group => new Set([...document.querySelectorAll(`input[data-group=${group}]`)].filter(i => i.checked).map(i => i.value));
+  const sources = on("sources"), preds = on("preds");
+  const floor = +$("f-conf").value, current = $("f-current").checked, hideIso = $("f-isolated").checked;
+  const shownEdges = new Set(), linked = new Set();
+  for (const e of data.edges) {
+    if (sources.has(e.source) && preds.has(e.predicate) && (CONF[e.confidence] ?? 0) >= floor && (!current || !e.end)) {
+      shownEdges.add("e" + e.id); linked.add("n" + e.s); linked.add("n" + e.t);
+    }
+  }
+  cy.batch(() => {
+    cy.edges().forEach(edge => edge.style("display", shownEdges.has(edge.id()) ? "element" : "none"));
+    cy.nodes().forEach(n => n.style("display", linked.has(n.id()) || !hideIso || n.data("mine") ? "element" : "none"));
+  });
+  const vn = cy.nodes(":visible").length, ve = cy.edges(":visible").length;
+  $("status").textContent = `Showing ${vn} entities, ${ve} links`;
+  if (relayout) layout();
+  if (pathFrom && pathTo) findPaths();
+}
+
+function fmtDates(e) {
+  if (!e.start && !e.end) return "";
+  return `${e.start || "?"} to ${e.end || "now"}`;
+}
+
+function nodeById(id) { return data.nodes.find(n => n.id === id); }
+
+function showNode(node) {
+  const n = nodeById(+node.id().slice(1));
+  const d = $("details");
+  d.replaceChildren(el("h2", {textContent: n.type === "person" ? "Person" : n.type === "org" ? "Organisation" : "Entity"}),
+                    el("h3", {textContent: n.name, style: "margin:0 0 4px;font-size:18px"}));
+  d.append(el("p", {className: "muted", textContent: `${n.status}${n.added_by === "user" ? ", added by you" : `, found via ${n.added_by}`} · #${n.id}`}));
+  const ids = el("p", {className: "ids"});
+  for (const i of n.ids) ids.append(i.url ? el("a", {href: i.url, textContent: `${i.scheme}:${i.value}`, target: "_blank", rel: "noopener noreferrer"})
+                                          : el("span", {textContent: `${i.scheme}:${i.value}`}));
+  if (n.ids.length) d.append(ids);
+  const btns = el("div", {className: "btns"});
+  const from = el("button", {type: "button", className: "primary", textContent: "From here"});
+  const to = el("button", {type: "button", className: "primary", textContent: "To here"});
+  from.onclick = () => { pathFrom = n.id; findPaths(); };
+  to.onclick = () => { pathTo = n.id; findPaths(); };
+  btns.append(from, to);
+  d.append(btns);
+  const list = el("ul", {className: "claims"});
+  const mine = data.edges.filter(e => e.s === n.id || e.t === n.id);
+  d.append(el("h2", {textContent: `${mine.length} link${mine.length === 1 ? "" : "s"}`}));
+  for (const e of mine.sort((a, b) => a.predicate.localeCompare(b.predicate))) {
+    const other = nodeById(e.s === n.id ? e.t : e.s);
+    const li = el("li");
+    const go = el("button", {type: "button", className: "link", textContent: other.name});
+    go.onclick = () => { const t = cy.$id("n" + other.id); cy.animate({center: {eles: t}}, {duration: 200}); t.select(); showNode(t); };
+    const ev = el("button", {type: "button", className: "link", textContent: "evidence"});
+    ev.onclick = () => showEdge(cy.$id("e" + e.id));
+    li.append(e.s === n.id ? "" : "← ", el("span", {className: "pred", textContent: label(e.predicate)}), " ", go, el("br"),
+              tag(e.source), tag(e.confidence, e.confidence === "low"), fmtDates(e) ? tag(fmtDates(e)) : "", " ", ev);
+    list.append(li);
+  }
+  d.append(list);
+}
+
+function tag(text, warn) { return el("span", {className: "tag" + (warn ? " low" : ""), textContent: text}); }
+
+function showEdge(edge) {
+  const e = data.edges.find(x => x.id === +edge.id().slice(1));
+  const s = nodeById(e.s), t = nodeById(e.t);
+  const d = $("details");
+  d.replaceChildren(el("h2", {textContent: "Link and its evidence"}));
+  const head = el("p", {style: "font-size:16px;margin:4px 0"});
+  head.append(el("b", {textContent: s.name}), " ", el("span", {className: "pred", textContent: label(e.predicate)}), " ", el("b", {textContent: t.name}));
+  d.append(head);
+  const rows = [["Source", e.source], ["Record", e.record_id], ["Dates", fmtDates(e) || "not given"], ["Confidence", e.confidence],
+                ["Review", e.review], ["Licence", e.licence], ["Retrieved", e.retrieved]];
+  const dl = el("div");
+  for (const [k, v] of rows) { const p = el("p", {style: "margin:3px 0;font-size:13.5px"}); p.append(el("span", {className: "muted", textContent: k + ": "}), el("code", {textContent: v})); dl.append(p); }
+  d.append(dl);
+  if (e.quote) d.append(el("blockquote", {textContent: e.quote}));
+  if (e.url) d.append(el("p", {}, el("a", {href: e.url, textContent: "Open the source record", target: "_blank", rel: "noopener noreferrer"})));
+  d.append(el("p", {className: "muted", textContent: `To confirm or reject this link: interlock claim confirm ${e.id}  ·  interlock claim reject ${e.id}`}));
+}
+
+function findPaths() {
+  cy.elements().removeClass("path faded");
+  const help = $("path-help");
+  const a = pathFrom, b = pathTo;
+  const name = id => id ? nodeById(id).name : "not set";
+  if (!a || !b) { help.textContent = `From: ${name(a)}. To: ${name(b)}.`; return; }
+  // Breadth-first search over visible links, both directions, keeping every shortest parent.
+  const start = "n" + a, goal = "n" + b;
+  const dist = new Map([[start, 0]]), parents = new Map();
+  const queue = [start];
+  while (queue.length) {
+    const cur = queue.shift();
+    if (dist.has(goal) && dist.get(cur) >= dist.get(goal)) continue;
+    for (const edge of cy.$id(cur).connectedEdges(":visible")) {
+      const nxt = edge.source().id() === cur ? edge.target().id() : edge.source().id();
+      if (!dist.has(nxt)) { dist.set(nxt, dist.get(cur) + 1); queue.push(nxt); }
+      if (dist.get(nxt) === dist.get(cur) + 1) { if (!parents.has(nxt)) parents.set(nxt, []); parents.get(nxt).push([cur, edge]); }
+    }
+  }
+  if (!dist.has(goal)) { help.textContent = `No path between ${name(a)} and ${name(b)} with the current filters.`; return; }
+  const paths = [];
+  const walk = (node, acc) => {
+    if (paths.length >= 5) return;
+    if (node === start) { paths.push(acc.slice().reverse()); return; }
+    for (const [prev, edge] of parents.get(node) || []) walk(prev, acc.concat([edge]));
+  };
+  walk(goal, []);
+  const used = cy.collection();
+  for (const p of paths) for (const edge of p) used.merge(edge).merge(edge.connectedNodes());
+  cy.elements(":visible").not(used).addClass("faded");
+  used.addClass("path");
+  cy.animate({fit: {eles: used, padding: 60}}, {duration: 250});
+  help.textContent = `${paths.length} shortest path${paths.length === 1 ? "" : "s"} of ${paths[0].length} step${paths[0].length === 1 ? "" : "s"} from ${name(a)} to ${name(b)}.`;
+  const d = $("details");
+  d.replaceChildren(el("h2", {textContent: "Who links them"}));
+  paths.forEach((p, i) => {
+    d.append(el("h3", {textContent: `Path ${i + 1}`, style: "font-size:14px;margin:12px 0 4px"}));
+    const ul = el("ul", {className: "claims"});
+    for (const edge of p) {
+      const e = data.edges.find(x => x.id === +edge.id().slice(1));
+      const li = el("li");
+      const ev = el("button", {type: "button", className: "link", textContent: "evidence"});
+      ev.onclick = () => showEdge(edge);
+      li.append(el("b", {textContent: nodeById(e.s).name}), " ", el("span", {className: "pred", textContent: label(e.predicate)}), " ",
+                el("b", {textContent: nodeById(e.t).name}), el("br"), tag(e.source), tag(e.confidence, e.confidence === "low"), " ", ev);
+      ul.append(li);
+    }
+    d.append(ul);
+  });
+}
+
+async function load() {
+  if (EMBED) { data = EMBED; build(); return; }
+  $("counts").textContent = "Loading…";
+  try {
+    const r = await fetch("graph.json", {cache: "no-store"});
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+    build();
+  } catch (err) {
+    $("counts").textContent = "Couldn't load the project. Is `interlock view` still running?";
+  }
+}
+
+$("filters").addEventListener("change", ev => { if (ev.target.matches("input,select")) applyFilters(false); });
+$("find").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const q = $("q").value.trim().toLowerCase();
+  if (!q || !cy) return;
+  const hits = cy.nodes(":visible").filter(n => n.data("name").toLowerCase().includes(q));
+  $("status").textContent = hits.length ? `${hits.length} match${hits.length === 1 ? "" : "es"}` : "No match among the entities shown";
+  if (hits.length) { cy.elements().unselect(); hits.select(); cy.animate({fit: {eles: hits, padding: 80}}, {duration: 250}); showNode(hits[0]); }
+});
+$("fit").onclick = () => cy && cy.fit(cy.elements(":visible"), 30);
+$("relayout").onclick = () => cy && layout();
+$("reload").onclick = () => { pathFrom = pathTo = null; load(); };
+$("clear-path").onclick = () => { pathFrom = pathTo = null; cy && cy.elements().removeClass("path faded"); $("path-help").textContent = "Pick an entity, then use “From here” and “To here” to find who links them."; };
+if (EMBED) $("reload").hidden = true;
+load();
+}
+</script>
+</body>
+</html>

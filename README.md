@@ -1,6 +1,6 @@
 # Interlock
 
-**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. All five version 1 sources work: Wikidata, Companies House, the Charity Commission, the Parliament registers and the Electoral Commission (from an export you download). The graph viewer is next.
+**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. All five version 1 sources work: Wikidata, Companies House, the Charity Commission, the Parliament registers and the Electoral Commission (from an export you download). So does the graph viewer. The public art-world test case is next.
 
 Interlock will take a set of documents, find the people and organisations in them (businesses, political parties, interest groups, charities, funders), and show how they connect, using public information. For example: *Person A sits on the board of Company B and also advises Company C, which funds Group D.*
 
@@ -25,7 +25,7 @@ flowchart LR
   E --> G[(Claims graph<br/>every link has a source,<br/>date, record ID, licence)]
   H[Human review<br/>confirm or reject claims] --> G
   G --> P[Paths between two names,<br/>shared board seats]
-  G -.-> V[Graph viewer]:::planned
+  G --> V[Graph viewer ✓<br/>filters, evidence, paths]
   G --> O[Exports<br/>CSV ✓, FollowTheMoney planned]
   classDef planned stroke-dasharray: 5 5
 ```
@@ -56,6 +56,8 @@ interlock boards                           # people with board or leadership rol
 interlock claims "Person A"                # every link, with source and record ID
 interlock claim reject 12 --reason "different person"
 interlock log                              # who decided what, and when
+interlock view                             # the graph in your browser: filters, evidence, paths
+interlock view --export graph.html         # one self-contained page (holds personal data)
 interlock export ./out                     # entities.csv and claims.csv
 interlock project delete my-research       # removes everything; lists exports to delete by hand
 ```

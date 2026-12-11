@@ -20,6 +20,6 @@ All stores below are **local**, under `~/.local/share/interlock/<project>/`. Non
 | `cache` | Wikidata, Companies House, Charity Commission and Parliament responses (bodies only; never request headers or keys) | *Personal* (public records) | 30 days, so registers stay current | Hard delete | ✓ swept every time the project opens |
 | Temp files | Text extracted from documents mid-run | Possibly | End of run | Deleted; swept on next run | ◌ |
 | Run logs | None yet: output goes to the terminal only | n/a | n/a | n/a | n/a |
-| Exports | CSV (FtM planned) | *Personal* | The user manages them; each export's path is recorded in `reviews` | User deletes; `project delete` lists them | ✓ |
+| Exports | CSV and the viewer's HTML page (`view --export`; FtM planned) | *Personal* | The user manages them; each export's path is recorded in `reviews` | User deletes; `project delete` lists them | ✓ |
 | API keys | `~/.config/interlock/config.yml` or environment variables, outside any project | No (credentials) | Until the user removes them | n/a | Never logged, cached or stored in a project; a warning is shown if the file is readable by others |
 | Third-party AI (claude-allowed corpora only) | Prompts containing document text | Possibly | Provider's terms: to check | Provider deletes | n/a |

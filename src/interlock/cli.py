@@ -526,6 +526,26 @@ def _review(project, claim_id, state, reason):
 
 
 @app.command()
+def view(port: int = typer.Option(0, help="Port to listen on (default: any free port)."),
+         no_open: bool = typer.Option(False, "--no-open", help="Don't open a browser."),
+         export: Optional[Path] = typer.Option(None, "--export",
+                                               help="Write one self-contained HTML file instead of serving."),
+         project: Optional[str] = ProjectOpt):
+    """Explore the graph in your browser: filters, evidence for each link, and paths."""
+    from .viewer import export_html, serve
+    store = open_store(project)
+    if export:
+        counts = export_html(store, export)
+        store.close()
+        typer.echo(f"Wrote {export} ({counts['entities']} entities, {counts['claims']} links). It holds "
+                   "personal data: share it only where you have a basis to.")
+        return
+    db = store.path
+    store.close()
+    serve(db, port=port, open_browser=not no_open, echo=typer.echo)
+
+
+@app.command()
 def log(project: Optional[str] = ProjectOpt):
     """The project's review log: who decided what, and when."""
     store = open_store(project)

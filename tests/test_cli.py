@@ -145,3 +145,15 @@ def test_charity_commission_without_key_explains(fake_source):
     result = runner.invoke(app, ["resolve", "-s", "charity-commission"])
     assert result.exit_code == 1
     assert "needs an API key" in result.output
+
+
+def test_view_export_writes_one_file(tmp_path):
+    from typer.testing import CliRunner
+    from interlock.cli import app
+    r = CliRunner()
+    assert r.invoke(app, ["project", "new", "v"]).exit_code == 0
+    assert r.invoke(app, ["add", "Person A"]).exit_code == 0
+    out = tmp_path / "v.html"
+    res = r.invoke(app, ["view", "--export", str(out)])
+    assert res.exit_code == 0 and out.exists() and "personal data" in res.output
+    assert "Person A" in out.read_text()

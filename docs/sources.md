@@ -22,6 +22,12 @@
 | **ULAN** (Getty) | Artists, collectors, dealers, patrons | SPARQL, dumps | ODC-By (to check) | to check | Art: historical collectors and dealers |
 | **User-supplied corpus** | Articles, transcripts, annual reports, PDFs | Local files | The owner's terms; NDA corpora `local-only` | per corpus | Core input |
 
+## Bundled code
+
+| Code | Use | Licence |
+|---|---|---|
+| Cytoscape.js 3.30.2 | Draws the graph in the viewer; shipped inside the package so the page loads nothing from the internet | MIT (`src/interlock/viewer/cytoscape.LICENSE`) |
+
 ## Attribution and personal data
 
 Exports include an `ATTRIBUTION.txt` with the statement for each source used (`src/interlock/licences.py`).
