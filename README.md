@@ -37,7 +37,8 @@ flowchart LR
 ## Using it
 
 ```bash
-uv venv && uv pip install -e '.[dev]'      # or: pip install -e '.[dev]'
+uv tool install -e .                       # puts `interlock` on your PATH, running this checkout
+# for development: uv venv && uv pip install -e '.[dev]'
 interlock project new my-research          # data goes in ~/.local/share/interlock/my-research/
 interlock add "Example Gallery Trust" --type org --hint "art museum"
 interlock add "Person A" --type person --hint "trustee"

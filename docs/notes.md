@@ -120,6 +120,5 @@ The automated check couldn't read these pages. For each one, note the licence na
    - Find out: is it also under OGL v3.0?
 
 ### Other
-- Run `chmod 600 ~/.config/interlock/config.yml`.
-- Add the donations export to your own data folder: `interlock dataset add electoral-commission ~/Downloads/results.csv`. Then delete the download if you don't need it.
+- Install the command once with `uv tool install -e ~/TPM/interlock`, then add the donations export to your own data folder: `interlock dataset add electoral-commission ~/Downloads/results.csv`. Then delete the download if you don't need it.
 - Optional: ask the Electoral Commission what licence covers reuse of the donations register.
