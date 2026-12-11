@@ -114,3 +114,21 @@ def test_attribution_statements():
     assert "Contains Parliamentary information licensed under the Open Parliament Licence v3.0." in text
     assert "Open Government Licence v3.0" in text
     assert "unknown-source" in attribution_text({"unknown-source"})
+
+
+def test_org_duplicates_suggested_only_with_free_text(store):
+    from interlock.graph import possible_org_duplicates
+    from interlock.model import FoundClaim, Ref
+    mp = Ref("parl-member", "1", "Member", "person")
+    text_org = Ref("parl-text", "1/example holdings", "Example Holdings Ltd", "org")
+    company = Ref("ch-company", "09000001", "EXAMPLE HOLDINGS LIMITED", "org")
+    company2 = Ref("ch-company", "09000002", "Example Holdings Ltd", "org")
+
+    def c(s, o, n):
+        return FoundClaim(subject=s, predicate="paid_by", object=o, source="t", record_id=n, licence="x", url="")
+    store.add_claims([c(mp, text_org, "1"), c(mp, company, "2"), c(mp, company2, "3")])
+    pairs = {frozenset((a["name"], b["name"])) for a, b in possible_org_duplicates(store)}
+    # text org pairs with both companies; the two registered companies are not paired
+    assert pairs == {frozenset(("Example Holdings Ltd", "EXAMPLE HOLDINGS LIMITED")),
+                     frozenset(("Example Holdings Ltd", "Example Holdings Ltd"))}
+    assert len(possible_org_duplicates(store)) == 2

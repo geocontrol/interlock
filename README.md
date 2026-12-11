@@ -1,6 +1,6 @@
 # Interlock
 
-**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. The core, Wikidata, Companies House and the Charity Commission work. The Electoral Commission, Parliament registers and the viewer are next.
+**Status: pre-alpha.** Version 1 is being built on the `feature/v1-core` branch. The core, Wikidata, Companies House, the Charity Commission and the Parliament registers work. The Electoral Commission and the viewer are next.
 
 Interlock will take a set of documents, find the people and organisations in them (businesses, political parties, interest groups, charities, funders), and show how they connect, using public information. For example: *Person A sits on the board of Company B and also advises Company C, which funds Group D.*
 
@@ -21,7 +21,7 @@ flowchart LR
   C[Corpus<br/>documents you supply<br/>version 2]:::planned -.-> X[Extract<br/>people, organisations,<br/>relationships]:::planned
   N[Names you type] --> R
   X -.-> R[Resolve<br/>match to Wikidata IDs;<br/>you confirm each one]
-  R --> E[Expand<br/>Wikidata ✓, Companies House ✓,<br/>Charity Commission ✓<br/>Electoral Commission, Parliament]
+  R --> E[Expand<br/>Wikidata ✓, Companies House ✓,<br/>Charity Commission ✓, Parliament ✓<br/>Electoral Commission]
   E --> G[(Claims graph<br/>every link has a source,<br/>date, record ID, licence)]
   H[Human review<br/>confirm or reject claims] --> G
   G --> P[Paths between two names,<br/>shared board seats]
@@ -44,6 +44,7 @@ interlock add "Person A" --type person --hint "trustee"
 interlock resolve                          # shows Wikidata candidates; you pick, skip or say none
 interlock resolve -s companies-house       # match the same names to company numbers and officer IDs
 interlock resolve -s charity-commission    # match organisations to charity numbers
+interlock resolve -s parliament            # match people to MPs and peers (current and former)
 interlock expand --depth 2                 # fetches links for confirmed entities from every source
 interlock duplicates                       # suggests people who may be the same (same name, same organisation)
 interlock merge 4 17 --reason "same officer, same date of birth"   # you confirm duplicates
@@ -81,6 +82,12 @@ Tests use made-up people and organisations and never touch the network: `pytest`
 - It covers England and Wales only. Exempt charities aren't on the register, and that includes most national museums and many universities.
 - The register can't be searched by trustee name, so people are reached through their charities. Trustee IDs are the same across charities, so links between boards are followed by ID.
 - A charity's company number comes from the register itself, so the same `expand` also fetches its board from Companies House. The same person then appears with a trustee ID and an officer ID: `interlock duplicates` suggests these pairs, and you confirm each with `merge`.
+
+**Known limits of the Parliament source:**
+- MPs' interests come from the Commons register's structured fields: payers, donors (linked to Companies House by number where the register gives one), gifts, visits and shareholdings. Family members and land and property are left out.
+- Peers' interests are free text. Roles and organisations are parsed from it ("Director, Example Ltd") and marked low confidence, with the original text kept as the quote. Entries that name no organisation are skipped.
+- Payers, donors and organisations with no ID are unique to one member's register. The same name in two registers stays as two entities until you merge them: `interlock duplicates` suggests matches.
+- Exports carry the attribution the Open Parliament Licence v3.0 asks for.
 
 ## Documents
 - [docs/notes.md](docs/notes.md): running notes, findings, and what's waiting on the user

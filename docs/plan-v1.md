@@ -3,8 +3,8 @@
 *11 December 2026. Agreed; building on `feature/v1-core`.*
 
 **Progress (updated 11 December):**
-- Done: projects, add, resolve (interactive and `--pick`, per source), expand, merge, paths, boards, claims, claim confirm/reject, log, CSV export, project delete. Wikidata, Companies House and Charity Commission sources, linked by ID where a source records another's ID (Wikidata company, officer and charity numbers; the register's company numbers). `duplicates` suggests likely same-person pairs for you to merge. 45 tests. CI.
-- Next: Electoral Commission, the Parliament registers, the viewer, FtM export, erasing a single entity.
+- Done: projects, add, resolve (interactive and `--pick`, per source), expand, merge, paths, boards, claims, claim confirm/reject, log, CSV export, project delete. Wikidata, Companies House, Charity Commission and Parliament sources, linked by ID where a source records another's ID (Wikidata company, officer and charity numbers; the register's company numbers). `duplicates` suggests likely same-person and same-organisation pairs for you to merge. Exports include attribution. 59 tests. CI.
+- Next: Electoral Commission (waiting on its licence check), the viewer, FtM export, erasing a single entity.
 
 ## What it does
 ```

@@ -10,12 +10,13 @@ import typer
 
 from . import paths
 from .export import export_csv
-from .graph import possible_duplicates, shared_boards, shortest_paths
+from .graph import possible_duplicates, possible_org_duplicates, shared_boards, shortest_paths
 from .model import ENTITY_TYPES, Ref
 from . import config
-from .sources import CharityCommission, CompaniesHouse, Http, SourceError, Wikidata
+from .sources import CharityCommission, CompaniesHouse, Http, Parliament, SourceError, Wikidata
 from .sources.charity_commission import MIN_INTERVAL as CC_INTERVAL
 from .sources.companies_house import MIN_INTERVAL as CH_INTERVAL
+from .sources.parliament import MIN_INTERVAL as PARL_INTERVAL
 from .store import Store
 
 app = typer.Typer(help="Find people and organisations and show how they connect.",
@@ -31,7 +32,8 @@ ProjectOpt = typer.Option(None, "--project", "-p", help="Project name (default: 
 def make_sources(store: Store) -> dict:
     """Source adapters keyed by name. Sources needing a key are left out without one.
     Tests replace this."""
-    sources = {"wikidata": Wikidata(Http(store))}
+    sources = {"wikidata": Wikidata(Http(store)),
+               "parliament": Parliament(Http(store, min_interval=PARL_INTERVAL))}
     ch_key = config.key("companies-house")
     if ch_key:
         sources["companies-house"] = CompaniesHouse(
@@ -201,7 +203,7 @@ def list_entities(status: Optional[str] = typer.Option(None, help="pending, conf
 @app.command()
 def resolve(pick: list[str] = typer.Option([], "--pick", help="Non-interactive: ENTITY=ID, e.g. 3=Q42"),
             source: str = typer.Option("wikidata", "--source", "-s",
-                                       help="wikidata, companies-house or charity-commission"),
+                                       help="wikidata, companies-house, charity-commission or parliament"),
             entity: list[str] = typer.Option([], "--entity", "-e",
                                              help="Only these entities (name, ID or number)."),
             project: Optional[str] = ProjectOpt):
@@ -404,9 +406,16 @@ def duplicates(project: Optional[str] = ProjectOpt):
     organisation. Nothing is merged: check each one, then run `interlock merge`."""
     store = open_store(project)
     rows = possible_duplicates(store)
-    if not rows:
+    orgs = possible_org_duplicates(store)
+    if not rows and not orgs:
         typer.echo("No likely duplicates found.")
         return
+    for a, b in orgs:
+        ids_a = ", ".join(f"{k}:{v}" for k, v in store.identifiers(a["id"]).items())
+        ids_b = ", ".join(f"{k}:{v}" for k, v in store.identifiers(b["id"]).items())
+        typer.echo(f"#{a['id']} {a['name']} ({ids_a})  ~  #{b['id']} {b['name']} ({ids_b})")
+        typer.echo("    same organisation name; one was named in free text with no ID")
+        typer.echo(f"    if they're the same: interlock merge {a['id']} {b['id']}")
     for a, b, shared in rows:
         ids_a = ", ".join(f"{k}:{v}" for k, v in store.identifiers(a["id"]).items())
         ids_b = ", ".join(f"{k}:{v}" for k, v in store.identifiers(b["id"]).items())

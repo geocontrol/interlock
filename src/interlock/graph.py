@@ -122,3 +122,31 @@ def possible_duplicates(store: Store) -> list[tuple[Row, Row, list[str]]]:
                     names = sorted(store.entity(x)["name"] for x in shared)
                     out.append((a, b, names))
     return sorted(out, key=lambda t: (-len(t[2]), t[0]["name"]))
+
+
+def org_key(name: str) -> str:
+    from .sources.parliament import norm
+    return norm(name)
+
+
+def possible_org_duplicates(store: Store) -> list[tuple[Row, Row]]:
+    """Organisations with the same normalised name where at least one came from free text
+    (no ID of its own), e.g. a payer named in a register and a Companies House company.
+    Suggestions only."""
+    text_schemes = {"parl-text"}
+    groups: dict[str, list[Row]] = defaultdict(list)
+    for e in store.entities():
+        if e["type"] == "org":
+            key = org_key(e["name"])
+            if key:
+                groups[key].append(e)
+    out = []
+    for rows in groups.values():
+        if len(rows) < 2:
+            continue
+        schemes = {r["id"]: set(store.identifiers(r["id"])) for r in rows}
+        for i, a in enumerate(rows):
+            for b in rows[i + 1:]:
+                if (schemes[a["id"]] | schemes[b["id"]]) & text_schemes:
+                    out.append((a, b))
+    return sorted(out, key=lambda t: t[0]["name"])

@@ -8,6 +8,22 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ## 11 December 2026
 
+### 14:49 · Parliament source (check 4 done)
+- **The user found the Lords endpoint** in the Members API: `GET /api/LordsInterests/Register` (with `searchTerm`, `page` and `includeDeleted`). Searching by a member's display name returns their entry. The code keeps only the entry whose member ID matches.
+- **The Commons register is structured** (Interests API `/api/v1/Interests?MemberId=`):
+  - Employment has `PayerName` and `IsPaidAsDirectorOfPayer`.
+  - Donations and gifts have `DonorName`, `DonorCompanyName`, `DonorStatus` and `Value`.
+  - Shareholdings have `OrganisationName`.
+  - Donors from outside the UK carry `DonorCompanyIdentifier` with source "Companies House": in a sample of 300, 72 had one. Those link to Companies House by ID.
+- **Left out by choice:** family members, who are private individuals, and land and property.
+- **The Lords register is free text.** A small parser picks out the role and organisation, for example "Director, Example Ltd" or "Trustee of Example Trust". Results are low confidence, with the original text as the quote.
+- **Organisations with no ID** are keyed per member, so a shared name never merges organisations across registers. `duplicates` now also suggests organisation pairs where one side came from free text.
+- **Live check:**
+  - One MP: 11 links in 0.9 seconds (party plus 10 donors, one linked to Companies House).
+  - One peer: 13 links in 0.7 seconds (12 of 15 register entries parsed, plus party).
+  - Counts only; nothing kept.
+- **Bug found live:** `Value` sometimes arrives as a string, and formatting it crashed. Fixed with a tolerant money formatter. 59 tests.
+
 ### 14:42 · Parliament APIs covered by the licence (check 3 done)
 - The user read the Parliamentary API page on the developer hub: "All data is made available under the Open Parliament Licence." That covers the Members' Interests API and the Members API.
 - No rate limits stated. Requests will be spaced out, with back-off on 429, as for the other sources.
@@ -77,7 +93,7 @@ The automated check couldn't read these pages. For each one, note the licence na
 3. ~~**Register of Members' Financial Interests API.**~~ Done 11 December: the developer hub says all Parliament API data is under the Open Parliament Licence. Original note: https://interests-api.parliament.uk/ (readable, but it states no licence).
    - Look for a "Terms", "Licence" or "Copyright" link, or a licence field in its OpenAPI specification (linked from the page).
    - Find out: does the page or spec say the Open Parliament Licence covers this API? (The licence itself is now confirmed.) Are there rate limits?
-4. **Lords' interests.** https://members-api.parliament.uk/ (readable; no Lords interests endpoint listed on the front page).
+4. ~~**Lords' interests.**~~ Done 11 December: `/api/LordsInterests/Register` in the Members API. Original note: https://members-api.parliament.uk/ (readable; no Lords interests endpoint listed on the front page).
    - Look in its OpenAPI specification for anything named "RegisteredInterests" or "Interests".
    - Find out: is there an API for the Register of Lords' Interests, or only a web page?
 5. **Companies House reuse licence** (optional; we already use the API).
