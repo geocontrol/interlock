@@ -209,3 +209,12 @@ The automated check couldn't read these pages. For each one, note the licence na
 - On the think-tanks project: the overview opens in 0.2 s; 352 duplicate suggestions, shown 50 at a time.
 - 102 tests.
 - Waiting on the user: the review queues are now in the app (Review tab).
+
+## 12 December 2026 · App review pass
+
+Reviewed every screen of `interlock app` at desktop and phone widths, on the think-tanks project, and fixed what got in the way:
+- Phone: the entity panel opened below a long table and looked like nothing happened. It now covers the screen; tabs scroll sideways; columns that don't matter on a phone are hidden; no sideways scrolling.
+- Entity panel: links grouped by kind ("Director of this · 110, 100 ended"), current first, ended ones folded away; register IDs named in words; notes moved below the links behind "Add a note". Focus moves to the panel; Escape closes it and returns focus.
+- Review: each queue shows how many items are waiting; duplicates first. Duplicate pairs show which register each record comes from, not raw IDs. Money links get an amount column and Confirm and Reject on each row.
+- History: lookups that found nothing are hidden by default (177 on this project); actions in words.
+- Update data: labelled fields with a line of help each.

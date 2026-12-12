@@ -58,3 +58,44 @@ iframe.graph{width:100%;height:calc(100vh - 190px);border:1px solid var(--line);
 .note{background:light-dark(#f7f3e6,#1d2240);border-radius:6px;padding:6px 8px;margin:4px 0;font-size:13.5px}
 label.inline{display:inline-flex;gap:6px;align-items:center}
 code{overflow-wrap:anywhere}
+/* review pass, 12 Dec */
+td .link,.claims .link,.side .link{text-decoration-color:var(--line)}
+td .link:hover,.claims .link:hover,.side .link:hover{text-decoration-color:var(--acc)}
+.nowrap{white-space:nowrap}
+.eyebrow{margin:0;font-size:13px;color:var(--soft)}
+#detail h2{margin:2px 0 4px;outline:none}
+.ids{list-style:none;padding:0;margin:8px 0 4px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}
+.lgroup h4{margin:14px 0 2px;font-size:14px;text-transform:none}
+.lgroup h4::first-letter{text-transform:uppercase}
+details summary{cursor:pointer;color:var(--soft);font-size:13.5px;padding:6px 0}
+.notes{margin-top:18px;border-top:1px solid var(--line);padding-top:4px}
+.note p{margin:0 0 2px}
+button.quiet{border-color:transparent;color:var(--soft);padding-left:0}
+button.quiet:hover{color:var(--acc)}
+button.small{min-height:30px;padding:2px 9px;font-size:13px}
+.sub .count{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;background:var(--line);color:var(--ink);font-size:12px;font-weight:600}
+.sub button[aria-pressed=true] .count{background:var(--acc);color:#fff}
+.pair .sides{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:start}
+.pair .vs{font-size:20px;color:var(--soft);padding-top:2px}
+.pair .ids{margin:2px 0 0}
+.lead{font-size:16px;max-width:70ch}
+.card.form{max-width:900px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:12px}
+.field{display:flex;flex-direction:column;gap:4px}
+.flabel{font-weight:600;font-size:14px}
+.field .muted{font-size:12.5px}
+.log[hidden]{display:none}
+@media(max-width:900px){
+  .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .tabs button{flex:none}
+  #detail{position:fixed;inset:0;z-index:20;width:auto;height:auto;border:0;padding-bottom:40px}
+  .notice{font-size:12.5px;padding:6px 14px}
+  .top{padding:8px 14px}
+  main{padding:14px}
+}
+@media(max-width:600px){
+  .hide-sm{display:none}
+  th,td{padding:6px 6px}
+  .pair .sides{grid-template-columns:1fr}
+  .pair .vs{display:none}
+}

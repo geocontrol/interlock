@@ -6,7 +6,7 @@ const BASE = `/${TOKEN}/`;
 const $ = id => document.getElementById(id);
 const main = $("main"), detail = $("detail");
 const label = p => (p || "").replace(/_/g, " ");
-const state = {project: null, tab: "overview", review: "suggest", jobs: {}};
+const state = {project: null, tab: "overview", review: "dups", jobs: {}};
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -48,7 +48,7 @@ function fail(where, err) {
 async function loadProjects() {
   const list = await api("projects");
   const sel = $("project");
-  sel.replaceChildren(...list.map(p => h("option", {value: p.name, text: `${p.name} (${p.entities} entities)`})));
+  sel.replaceChildren(...list.map(p => h("option", {value: p.name, text: p.name})));
   const saved = sessionStorage.getItem("interlock-project");
   state.project = (list.find(p => p.name === saved) || list.find(p => p.current) || list[0] || {}).name || null;
   if (state.project) sel.value = state.project;
@@ -105,10 +105,12 @@ async function showOverview() {
 }
 const num = n => h("span", {class: "num", text: String(n)});
 const dates = c => (c.start || c.end) ? `${c.start || "?"} to ${c.end || "now"}` : "";
-function table(heads, rows) {
-  return h("div", {class: "tablewrap"}, h("table", {},
-    h("thead", {}, h("tr", {}, heads.map(t => h("th", {text: t})))),
-    h("tbody", {}, rows.map(r => h("tr", {}, r.map(c => h("td", {class: c && c.className === "num" ? "num" : ""}, c)))))));
+function table(heads, rows, cls) {
+  // heads: strings, or [text, className] to style a column (e.g. "num", "hide-sm")
+  const hc = heads.map(x => Array.isArray(x) ? x[1] : "");
+  return h("div", {class: "tablewrap"}, h("table", {class: cls || ""},
+    h("thead", {}, h("tr", {}, heads.map((x, i) => h("th", {class: hc[i], text: Array.isArray(x) ? x[0] : x})))),
+    h("tbody", {}, rows.map(r => h("tr", {}, r.map((c, i) => h("td", {class: (c && c.className === "num") ? "num" : hc[i]}, c)))))));
 }
 
 // ---------- your organisations ----------
@@ -137,8 +139,9 @@ async function showSearch() {
   const run = async () => {
     try {
       const rows = await api("entities", {q: q.value, type: type.value, limit: 300});
-      res.replaceChildren(table(["Name", "Type", "Links", "Status", "Found via"], rows.map(e =>
-        [linkBtn(e.name, () => openEntity(e.id)), e.type, num(e.links), e.status, e.added_by])));
+      res.replaceChildren(h("p", {class: "muted", text: rows.length === 300 ? "Showing the 300 most-linked matches." : `${rows.length} match${rows.length === 1 ? "" : "es"}, most-linked first.`}),
+        table(["Name", ["Type", "hide-sm"], ["Links", "num"], ["Status", "hide-sm"], ["Found via", "hide-sm"]], rows.map(e =>
+          [linkBtn(e.name, () => openEntity(e.id)), e.type === "org" ? "organisation" : e.type, num(e.links), e.status, e.added_by])));
     } catch (err) { fail(res, err); }
   };
   let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(run, 250); });
@@ -154,36 +157,68 @@ async function showGraph() {
 }
 
 // ---------- entity and link detail ----------
-function closeDetail() { detail.hidden = true; detail.replaceChildren(); }
+function closeDetail() {
+  const back = detail._opener; detail.hidden = true; detail.replaceChildren(); detail._opener = null;
+  if (back && document.body.contains(back)) back.focus();
+}
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !detail.hidden) closeDetail(); });
+const SCHEMES = {"cc-trustee": "Charity Commission trustee", "cc-charity": "Charity Commission charity", "ch-officer": "Companies House officer",
+  "ch-company": "Companies House company", "ch-psc": "Companies House controller", "wikidata": "Wikidata", "parl-member": "Parliament member",
+  "parl-party": "Parliament party", "parl-text": "named in a register", "ec-donor": "Electoral Commission donor", "ec-entity": "Electoral Commission recipient"};
+const schemeName = s => SCHEMES[s] || s;
+const reviewTag = r => r === "confirmed" ? tag("confirmed by you", "ok") : r === "rejected" ? tag("rejected by you", "no") : null;
 async function openEntity(id) {
+  const opener = document.activeElement;
   detail.hidden = false;
   detail.replaceChildren(h("p", {class: "muted", text: "Loading…"}));
   let e;
   try { e = await api("entity", {id}); } catch (err) { return fail(detail, err); }
-  const ids = h("p", {class: "ids"}, e.ids.map(i => i.url ? ext(`${i.scheme}:${i.value}`, i.url) : h("span", {text: `${i.scheme}:${i.value}`})));
-  const links = h("ul", {class: "claims"}, e.claims.map(c => {
+  const ids = h("ul", {class: "ids"}, e.ids.map(i => h("li", {}, h("span", {class: "muted", text: schemeName(i.scheme) + " "}),
+    i.url ? ext(i.value, i.url) : h("code", {text: i.value}))));
+  // Group links by kind and direction: "Directors (120)" for incoming, "Director of (3)" for outgoing.
+  const groups = new Map();
+  for (const c of e.claims) {
+    const out = c.subject_id === e.id;
+    const key = (out ? "out:" : "in:") + c.predicate;
+    if (!groups.has(key)) groups.set(key, {out, predicate: c.predicate, items: []});
+    groups.get(key).items.push(c);
+  }
+  const sorted = [...groups.values()].sort((a, b) => b.items.length - a.items.length);
+  const linkRow = c => {
     const other = c.subject_id === e.id ? [c.object_name, c.object_id] : [c.subject_name, c.subject_id];
     return h("li", {class: c.review === "rejected" ? "decided" : ""},
-      c.subject_id === e.id ? "" : "← ", h("span", {class: "pred", text: label(c.predicate)}), " ",
-      linkBtn(other[0], () => openEntity(other[1])), h("br"),
-      tag(c.source), tag(c.confidence, c.confidence === "low" ? "low" : ""), reviewTag(c.review),
-      dates(c) ? tag(dates(c)) : "", c.notes.length ? tag(`${c.notes.length} note${c.notes.length > 1 ? "s" : ""}`) : "",
+      linkBtn(other[0], () => openEntity(other[1])), " ",
+      h("span", {class: "muted", text: dates(c) || "no dates"}), h("br"),
+      tag(c.source), c.confidence === "low" ? tag("low confidence", "low") : "", reviewTag(c.review),
+      c.notes.length ? tag(`${c.notes.length} note${c.notes.length > 1 ? "s" : ""}`) : "",
       " ", linkBtn("evidence", () => openClaim(c, e.id)));
-  }));
+  };
+  const sections = sorted.map(g => {
+    const now = g.items.filter(c => !c.end), ended = g.items.filter(c => c.end);
+    return h("section", {class: "lgroup"},
+      h("h4", {}, g.out ? label(g.predicate) : label(g.predicate) + " this", h("span", {class: "muted", text: ` ${g.items.length}` + (ended.length ? `, ${ended.length} ended` : "")})),
+      now.length ? h("ul", {class: "claims"}, now.map(linkRow)) : "",
+      ended.length ? h("details", {}, h("summary", {text: `${ended.length} ended`}), h("ul", {class: "claims"}, ended.map(linkRow))) : "");
+  });
   const removeArea = h("div", {class: "row"});
   const askRemove = () => removeArea.replaceChildren(
     h("span", {text: `Remove ${e.name} and its ${e.claims.length} links for good?`}),
     btn("Yes, remove", async () => {
-      try { const r = await post("entity/remove", {id: e.id}); detail.replaceChildren(h("p", {class: "okmsg", text: `Removed, with ${r.claims} links and ${r.orphans} entities left unlinked.`})); show(state.tab); }
+      try { const r = await post("entity/remove", {id: e.id}); detail.replaceChildren(btn("Close", closeDetail, "close"), h("p", {class: "okmsg", text: `Removed, with ${r.claims} links and ${r.orphans} entities left unlinked.`})); show(state.tab); }
       catch (err) { fail(removeArea, err); }
-    }, "danger"), btn("Cancel", () => removeArea.replaceChildren(btn("Remove…", askRemove, "danger"))));
-  removeArea.append(btn("Remove…", askRemove, "danger"));
+    }, "danger"), btn("Cancel", () => removeArea.replaceChildren(btn("Remove from project…", askRemove, "quiet"))));
+  removeArea.append(btn("Remove from project…", askRemove, "quiet"));
+  const kind = e.type === "org" ? "Organisation" : e.type === "person" ? "Person" : "Entity";
   detail.replaceChildren(btn("Close", closeDetail, "close"),
-    h("h2", {text: e.name}), h("p", {class: "muted", text: `${e.type} · ${e.status} · ${e.added_by === "user" ? "added by you" : "found via " + e.added_by} · #${e.id}`}),
-    ids, notesBlock(e.notes, {entity_id: e.id}, () => openEntity(e.id)),
-    h("h3", {text: `${e.claims.length} link${e.claims.length === 1 ? "" : "s"}`}), links, removeArea);
+    h("p", {class: "eyebrow", text: kind}), h("h2", {id: "detail-title", tabindex: "-1", text: e.name}),
+    h("p", {class: "muted", text: `${e.status} · ${e.added_by === "user" ? "added by you" : e.added_by === "seed" ? "seeded by you" : "found via " + e.added_by} · #${e.id}`}),
+    ids,
+    h("h3", {text: `${e.claims.length} link${e.claims.length === 1 ? "" : "s"}`}),
+    ...(e.claims.length ? sections : [h("p", {class: "muted", text: "No links yet. Fetch them in Update data once this has a register ID."})]),
+    notesBlock(e.notes, {entity_id: e.id}, () => openEntity(e.id)), removeArea);
+  $("detail-title").focus();
+  detail._opener = opener;
 }
-const reviewTag = r => r === "confirmed" ? tag("confirmed by you", "ok") : r === "rejected" ? tag("rejected by you", "no") : null;
 
 function openClaim(c, backTo) {
   detail.hidden = false;
@@ -209,17 +244,24 @@ function openClaim(c, backTo) {
 }
 
 function notesBlock(notes, target, refresh) {
-  const text = h("textarea", {"aria-label": "New note", placeholder: "Your note: what you checked, doubts, what to follow up"});
   const msg = h("p", {role: "status"});
-  return h("div", {}, h("h3", {text: "Your notes"}),
-    notes.length ? notes.map(n => h("div", {class: "note"}, h("span", {text: n.text}), " ",
-      h("span", {class: "muted", text: n.created_at.slice(0, 16).replace("T", " ")}), " ",
-      linkBtn("delete", async () => { try { await post("note/delete", {id: n.id}); refresh(); } catch (err) { msg.textContent = err.message; } })))
-      : h("p", {class: "muted", text: "None yet. Notes stay in this project and are deleted with it."}),
-    text, h("div", {class: "row"}, btn("Add note", async () => {
-      if (!text.value.trim()) return;
+  const box = h("div");
+  const openForm = () => {
+    const text = h("textarea", {"aria-label": "New note", placeholder: "What you checked, doubts, what to follow up"});
+    box.replaceChildren(text, h("div", {class: "row"}, btn("Save note", async () => {
+      if (!text.value.trim()) { msg.textContent = "Write something first."; return; }
       try { await post("note", {...target, text: text.value}); refresh(); } catch (err) { msg.className = "err"; msg.textContent = err.message; }
-    })), msg);
+    }, "primary"), btn("Cancel", () => box.replaceChildren(addBtn))));
+    text.focus();
+  };
+  const addBtn = btn("Add a note", openForm);
+  box.append(addBtn);
+  return h("div", {class: "notes"}, h("h3", {text: notes.length ? `Your notes (${notes.length})` : "Your notes"}),
+    notes.map(n => h("div", {class: "note"}, h("p", {text: n.text}),
+      h("span", {class: "muted", text: n.created_at.slice(0, 16).replace("T", " ")}), " ",
+      linkBtn("delete", async () => { try { await post("note/delete", {id: n.id}); refresh(); } catch (err) { msg.textContent = err.message; } }))),
+    notes.length ? "" : h("p", {class: "muted", text: "Notes stay in this project and are deleted with it."}),
+    box, msg);
 }
 
 // ---------- jobs ----------
@@ -247,13 +289,24 @@ async function existingJob(kind) {
 
 // ---------- review ----------
 async function showReview() {
-  const subs = [["suggest", "Name suggestions"], ["mentions", "Named in Parliament’s registers"], ["dups", "Possible duplicates"], ["links", "Links to check"]];
+  const subs = [["dups", "Possible duplicates"], ["links", "Money links to check"], ["suggest", "Name suggestions"], ["mentions", "Named in Parliament’s registers"]];
   const area = h("div");
-  const bar = h("div", {class: "sub"}, subs.map(([k, t]) => h("button", {type: "button", text: t, "aria-pressed": String(state.review === k),
-    on: {click: () => { state.review = k; showReview(); }}})));
+  const counts = {};
+  const bar = h("div", {class: "sub", role: "group", "aria-label": "Review queues"});
+  const drawBar = () => bar.replaceChildren(...subs.map(([k, t]) => h("button", {type: "button", "aria-pressed": String(state.review === k),
+    on: {click: () => { state.review = k; showReview(); }}}, t, counts[k] !== undefined ? h("span", {class: "count", text: String(counts[k])}) : "")));
+  drawBar();
   main.replaceChildren(h("h2", {text: "Review"}),
-    h("p", {class: "muted", text: "Your decisions. Interlock never treats a name match as the same person or organisation until you say so. Every decision is kept in the history."}),
+    h("p", {class: "muted", text: "Interlock never treats a name match as the same person or organisation until you say so. Every decision is kept in the history."}),
     bar, area);
+  // Counts for each queue: cheap ones from the project, the others from this session's last run.
+  Promise.all([api("duplicates"), api("overview"), existingJob("suggest"), existingJob("mentions")]).then(([d, o, s, m]) => {
+    counts.dups = d.length;
+    counts.links = o.money.filter(c => c.review === "machine").length;
+    if (s && s.result) counts.suggest = s.result.groups.filter(g => !g.decided).length;
+    if (m && m.result) counts.mentions = m.result.orgs.filter(g => !g.decided).length;
+    drawBar();
+  }).catch(() => {});
   ({suggest: reviewSuggest, mentions: reviewMentions, dups: reviewDups, links: reviewLinks})[state.review](area).catch(err => fail(area, err));
 }
 
@@ -326,17 +379,19 @@ function drawMentions(job, list) {
 async function reviewDups(area) {
   const pairs = await api("duplicates");
   let shown = 50;
+  const side = (x) => h("div", {class: "side"}, linkBtn(x.name, () => openEntity(x.id)),
+    h("ul", {class: "ids"}, (x.id_list || []).map(i => h("li", {class: "muted", text: schemeName(i.scheme)}))),
+    (x.id_list || []).length ? "" : h("p", {class: "muted", text: "no register ID"}));
   const draw = () => area.replaceChildren(
-    h("p", {text: "Pairs that may be the same person or organisation, recorded twice under different IDs. Merging joins their links."}),
-    h("p", {class: "muted", text: pairs.length ? `${pairs.length} suggestions, controlling bodies first.` : "No suggestions."}),
+    h("p", {text: "Each pair may be one person or organisation recorded twice, in different registers. Open either name to compare their links. Merging joins them; “Not the same” is remembered."}),
+    h("p", {class: "muted", text: pairs.length ? `${pairs.length} pairs, controlling bodies first.` : "No suggestions."}),
     ...pairs.slice(0, shown).map(p => {
       const msg = h("span", {role: "status"});
       const done = t => { p.done = t; draw(); };
-      return h("div", {class: "card" + (p.done ? " decided" : "")},
-        h("p", {}, linkBtn(p.a.name, () => openEntity(p.a.id)), h("span", {class: "muted", text: ` (${p.a.ids || "no IDs"})`}), "  ~  ",
-          linkBtn(p.b.name, () => openEntity(p.b.id)), h("span", {class: "muted", text: ` (${p.b.ids || "no IDs"})`}), p.done ? tag(p.done, "ok") : ""),
+      return h("div", {class: "card pair" + (p.done ? " decided" : "")},
+        h("div", {class: "sides"}, side(p.a), h("span", {class: "vs", "aria-hidden": "true", text: "≈"}), side(p.b)),
         h("p", {class: "muted", text: "Why: " + p.why}),
-        p.done ? "" : h("div", {class: "row"},
+        p.done ? h("p", {}, tag(p.done, "ok")) : h("div", {class: "row"},
           btn("Same: merge", async () => { try { await post("merge", {keep: p.a.id, drop: p.b.id}); done("merged"); } catch (err) { msg.textContent = err.message; } }, "primary"),
           btn("Not the same", async () => { try { await post("duplicates/dismiss", {a: p.a.id, b: p.b.id}); done("dismissed"); } catch (err) { msg.textContent = err.message; } }),
           msg));
@@ -345,27 +400,38 @@ async function reviewDups(area) {
   draw();
 }
 
+const money = c => { const m = [...(c.quote || "").matchAll(/£([0-9][0-9,]*(?:\.[0-9]+)?)/g)].map(x => +x[1].replace(/,/g, "")); return m.length ? Math.max(...m) : null; };
 async function reviewLinks(area) {
   const d = await api("overview");
-  const ents = await api("entities", {limit: 2000});
-  area.replaceChildren(h("p", {text: "Low-confidence links (parsed from free text) and money links are the ones most worth checking at source. Open one, check the record, then confirm or reject it."}));
-  const low = d.money.filter(c => c.review === "machine");
-  area.append(h("h3", {text: `Money links not yet reviewed (${low.length})`}),
-    low.length ? table(["From", "Kind", "To", "Record"], low.slice(0, 100).map(c =>
-      [c.subject_name, label(c.predicate), c.object_name, linkBtn((c.quote || c.record_id).slice(0, 90), () => openClaim(c))])) : h("p", {class: "muted", text: "None."}),
-    h("p", {class: "muted", text: `Tip: low-confidence links show a red tag in any entity’s list (${ents.length} entities in this project).`}));
+  const open = d.money.filter(c => c.review === "machine");
+  const errLine = h("p", {class: "err", role: "status"});
+  const draw = () => area.replaceChildren(
+    h("p", {text: "Donations, gifts, visits and payments, largest first. Open the evidence to check the record, then confirm or reject it here."}),
+    h("p", {class: "muted", text: `${open.filter(c => !c.done).length} not yet reviewed.`}),
+    errLine,
+    open.length ? table(["From", ["Kind", "hide-sm"], "To", ["Amount", "num"], "", ""], open.slice(0, 150).map(c => {
+      const decide = st => async () => { try { await post("claim/review", {id: c.id, state: st}); c.done = st; draw(); } catch (err) { errLine.textContent = err.message; } };
+      return [linkBtn(c.subject_name, () => openEntity(c.subject_id)), h("span", {class: "nowrap", text: label(c.predicate)}),
+        linkBtn(c.object_name, () => openEntity(c.object_id)),
+        h("span", {class: "num", text: money(c) ? "£" + money(c).toLocaleString("en-GB") : ""}),
+        linkBtn("evidence", () => openClaim(c)),
+        c.done ? tag(c.done, c.done === "confirmed" ? "ok" : "no")
+               : h("span", {class: "nowrap"}, btn("Confirm", decide("confirmed"), "small"), " ", btn("Reject", decide("rejected"), "small"))];
+    })) : h("p", {class: "muted", text: "Nothing waiting."}));
+  draw();
 }
 
 // ---------- update data ----------
 async function showUpdate() {
-  const depth = h("select", {"aria-label": "Steps out"}, [1, 2, 3].map(n => h("option", {value: String(n), text: `${n} step${n > 1 ? "s" : ""} out`})));
-  const source = h("select", {"aria-label": "Source"}, [["", "All sources"], ["companies-house", "Companies House"], ["charity-commission", "Charity Commission"],
+  const field = (lab, control, hint) => h("label", {class: "field"}, h("span", {class: "flabel", text: lab}), control, hint ? h("span", {class: "muted", text: hint}) : "");
+  const depth = h("select", {}, [1, 2, 3].map(n => h("option", {value: String(n), text: `${n} step${n > 1 ? "s" : ""} out`})));
+  const source = h("select", {}, [["", "All sources"], ["companies-house", "Companies House"], ["charity-commission", "Charity Commission"],
     ["parliament", "Parliament"], ["electoral-commission", "Donations register"], ["wikidata", "Wikidata (slow)"]].map(([v, t]) => h("option", {value: v, text: t})));
   const all = h("input", {type: "checkbox"});
-  const max = h("input", {type: "number", value: "100", min: "1", max: "1000", "aria-label": "Online lookups at most"});
-  const log = h("div", {class: "log", text: "Nothing run yet in this session."});
+  const max = h("input", {type: "number", value: "100", min: "1", max: "1000"});
+  const log = h("div", {class: "log", hidden: true});
   const go = btn("Fetch links", async () => {
-    go.disabled = true; log.textContent = "Starting…";
+    go.disabled = true; log.hidden = false; log.textContent = "Starting…";
     try {
       const job = await post("jobs", {kind: "expand", params: {depth: +depth.value, source: source.value, all: all.checked, max_lookups: +max.value}});
       const fin = await watchJob(job.id, j => { log.textContent = j.progress.join("\n"); log.scrollTop = log.scrollHeight; });
@@ -374,18 +440,47 @@ async function showUpdate() {
     go.disabled = false;
   }, "primary");
   main.replaceChildren(h("h2", {text: "Update data"}),
-    h("p", {text: "Fetch links for the entities you confirmed, from the public registers. Answers are cached for 30 days, so rerunning is quick and only new lookups count towards the limit."}),
-    h("div", {class: "row"}, depth, source, h("label", {class: "inline"}, all, "Start from every entity (best with one source, e.g. the donations register)"),
-      h("label", {class: "inline"}, "Online lookups at most", max), go), log,
+    h("p", {class: "lead", text: "Fetch board seats, ownership, control and donations for the people and organisations you’ve confirmed."}),
+    h("div", {class: "card form"},
+      h("div", {class: "fields"},
+        field("How far", depth, "1 step: their own links. 2 steps: the links of everyone they’re linked to."),
+        field("From", source),
+        field("Online lookups at most", max, "Cached answers (30 days) and the donations file don’t count.")),
+      h("label", {class: "inline"}, all, "Start from every entity, not only the ones you confirmed (best with one source, such as the donations register)"),
+      h("div", {class: "row"}, go)),
+    log,
     h("p", {class: "muted", text: "Adding names, seeding from Wikidata and matching IDs (resolve) are still done on the command line."}));
 }
 
 // ---------- history ----------
+const ACTIONS = {expand: "fetched links", link_id: "linked an ID", merge_confirmed: "confirmed a merge", confirm: "confirmed an ID", merge: "merged", review_claim: "reviewed a link",
+  note_added: "added a note", note_deleted: "deleted a note", duplicate_dismissed: "said not the same", suggestion_rejected: "rejected a suggestion",
+  remove: "removed", add: "added", export: "exported", no_match: "marked no match", candidates: "found candidates"};
+function describe(r) {
+  const d = r.detail;
+  if (r.action === "expand") return `${d.new_claims} new link${d.new_claims === 1 ? "" : "s"}, ${d.new_entities} new entit${d.new_entities === 1 ? "y" : "ies"}` + (d.source ? ` from ${d.source}` : "");
+  if (r.action === "review_claim") return `link #${r.target_id} → ${d.state}` + (d.reason && d.reason !== "via app" ? ` (${d.reason})` : "");
+  if (r.action === "merge") return `#${d.merged} into #${r.target_id}`;
+  if (r.action === "link_id" || r.action === "confirm") return `${schemeName(d.scheme)} ${d.value ?? ""}` + (d.via ? ` via ${d.via}` : "");
+  return Object.entries(d).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `${label(k)}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ");
+}
 async function showHistory() {
-  const rows = await api("history", {limit: 300});
-  main.replaceChildren(h("h2", {text: "History"}), h("p", {class: "muted", text: "Every change and decision in this project, newest first. The log can’t be edited."}),
-    table(["When", "What", "On", "Details"], rows.map(r => [r.at.replace("T", " ").slice(0, 16), label(r.action), `${r.target_type} ${r.target_id ?? ""}`,
-      h("code", {text: Object.entries(r.detail).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ").slice(0, 160)})])));
+  const rows = await api("history", {limit: 1000});
+  const routine = r => r.action === "expand" && !r.detail.new_claims;
+  const all = h("input", {type: "checkbox"});
+  const body = h("div");
+  const draw = () => {
+    const list = rows.filter(r => all.checked || !routine(r)).slice(0, 300);
+    body.replaceChildren(table(["When", "What", "Details"], list.map(r => [
+      h("span", {class: "nowrap", text: r.at.replace("T", " ").slice(0, 16)}),
+      r.target_type === "entity" && r.target_id && r.action !== "remove" ? linkBtn(ACTIONS[r.action] || label(r.action), () => openEntity(r.target_id)) : (ACTIONS[r.action] || label(r.action)),
+      h("span", {class: "muted", text: describe(r).slice(0, 180)})])));
+  };
+  all.addEventListener("change", draw);
+  draw();
+  main.replaceChildren(h("h2", {text: "History"}),
+    h("p", {class: "muted", text: "Every change and decision in this project, newest first. The log can’t be edited."}),
+    h("label", {class: "inline"}, all, `Show lookups that found nothing new (${rows.filter(routine).length})`), body);
 }
 
 loadProjects().then(() => show("overview")).catch(err => fail(main, err));

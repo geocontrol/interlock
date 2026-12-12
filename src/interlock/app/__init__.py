@@ -187,8 +187,10 @@ def duplicates(store: Store) -> list[dict]:
     def add(a, b, why):
         if frozenset((a["id"], b["id"])) in dismissed:
             return
-        out.append({"a": {"id": a["id"], "name": a["name"], "ids": store.id_text(a["id"], ", ")},
-                    "b": {"id": b["id"], "name": b["name"], "ids": store.id_text(b["id"], ", ")}, "why": why})
+        def side(e):
+            return {"id": e["id"], "name": e["name"], "ids": store.id_text(e["id"], ", "),
+                    "id_list": [{"scheme": s, "value": v} for s, v in store.identifiers(e["id"])]}
+        out.append({"a": side(a), "b": side(b), "why": why})
     for a, b in possible_controlling_bodies(store):
         add(b, a, "a controlling body in Companies House whose name contains the other's")
     for a, b in possible_org_duplicates(store):
