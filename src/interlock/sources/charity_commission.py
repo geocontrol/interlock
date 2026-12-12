@@ -102,6 +102,36 @@ class CharityCommission:
         number, suffix = split_id(value)
         return self._get(f"/allcharitydetailsV2/{number}/{suffix}")
 
+    def profile(self, value: str) -> list:
+        """The charity's own account of its activities, its legal objects, and its website."""
+        from ..profile import Fact
+        number, suffix = split_id(value)
+        url = f"{SITE}/{number}"
+        out = []
+        try:
+            ov = self._get(f"/charityoverview/{number}/{suffix}") or {}
+        except NotFound:
+            ov = {}
+        if isinstance(ov, list):
+            ov = ov[0] if ov else {}
+        if ov.get("activities"):
+            out.append(Fact("activities", ov["activities"].strip(), f"{value}/overview", LICENCE, url))
+        try:
+            gd = self._get(f"/charitygoverningdocument/{number}/{suffix}") or {}
+        except NotFound:
+            gd = {}
+        if isinstance(gd, list):
+            gd = gd[0] if gd else {}
+        if gd.get("charitable_objects"):
+            out.append(Fact("objects", gd["charitable_objects"].strip(), f"{value}/governing-document", LICENCE, url))
+        try:
+            web = (self._details(value) or {}).get("web")
+        except NotFound:
+            web = None
+        if web:
+            out.append(Fact("website", web.strip(), f"{value}/details", LICENCE, url))
+        return out
+
     def same_as(self, ref: Ref) -> list[Ref]:
         """The charity's company number, as recorded on the register."""
         if ref.scheme != "cc-charity":

@@ -116,21 +116,38 @@ function table(heads, rows, cls) {
 }
 
 // ---------- your organisations ----------
+const SOURCE_NAMES = {"charity-commission": "Charity Commission", "wikidata": "Wikidata", "wikipedia": "Wikipedia"};
+const leanTag = l => h("span", {class: "tag lean" + (l.kind === "described_as" ? " soft" : ""), title:
+  l.kind === "described_as" ? `Wikipedia: “${l.quote}”` : `Wikidata: political ${l.kind}`, text: l.value});
 async function showOrgs() {
   const d = await api("overview");
-  const filter = h("input", {type: "search", placeholder: "Filter", "aria-label": "Filter organisations"});
+  const filter = h("input", {type: "search", placeholder: "Filter by name or mission", "aria-label": "Filter organisations"});
+  const terms = [...new Set(d.mine.flatMap(o => o.leaning.map(l => l.value)))].sort();
+  const lean = h("select", {"aria-label": "Political description"},
+    h("option", {value: "", text: "Any political description"}), h("option", {value: "__any", text: "Has one from a source"}),
+    h("option", {value: "__none", text: "None found"}), ...terms.map(t => h("option", {value: t, text: t})));
   const body = h("div");
   const draw = () => {
     const q = filter.value.toLowerCase();
-    const rows = d.mine.filter(o => o.name.toLowerCase().includes(q));
-    body.replaceChildren(table(["Organisation", "Register IDs", "Links", "Board now", "Money links", "Added"], rows.map(o =>
-      [linkBtn(o.name, () => openEntity(o.id)), o.ids.filter(s => s !== "wikidata").join(", ") || h("span", {class: "muted", text: "none: find with resolve"}),
-       num(o.links), num(o.board_now), num(o.money), o.added_by])));
+    const rows = d.mine.filter(o => (o.name.toLowerCase().includes(q) || (o.mission && o.mission.text.toLowerCase().includes(q)))
+      && (!lean.value || (lean.value === "__any" ? o.leaning.length : lean.value === "__none" ? !o.leaning.length : o.leaning.some(l => l.value === lean.value))));
+    body.replaceChildren(h("p", {class: "muted", text: `${rows.length} shown.`}),
+      table(["Organisation", "What it does", "Political description", ["Register IDs", "hide-sm"], ["Links", "num"], ["Board now", "num"], ["Money", "num"]], rows.map(o =>
+      [linkBtn(o.name, () => openEntity(o.id)),
+       o.mission ? h("span", {class: "mission"}, o.mission.text.length > 160 ? o.mission.text.slice(0, 157) + "…" : o.mission.text,
+         h("span", {class: "muted", text: ` · ${SOURCE_NAMES[o.mission.source] || o.mission.source}`})) : h("span", {class: "muted", text: "not found"}),
+       o.leaning.length ? h("span", {}, o.leaning.slice(0, 4).map(leanTag)) : h("span", {class: "muted", text: "none found"}),
+       o.ids.filter(s => s !== "wikidata").join(", ") || h("span", {class: "muted", text: "none"}),
+       num(o.links), num(o.board_now), num(o.money)])));
   };
   filter.addEventListener("input", draw);
+  lean.addEventListener("change", draw);
   draw();
+  const anyFacts = d.mine.some(o => o.mission || o.leaning.length);
   main.replaceChildren(h("h2", {text: `Your organisations (${d.mine.length})`}),
-    h("p", {class: "muted", text: "The ones you added or seeded. Those with no register ID have no board data yet."}), filter, body);
+    h("p", {class: "muted", text: "The ones you added or seeded. A political description is what a source says, with its quote: hover a tag, or open the organisation. Interlock doesn’t judge leaning itself. Registered charities must not be party-political, whatever their reputation."}),
+    anyFacts ? "" : h("p", {class: "card", text: "No missions or political descriptions yet: run “Fetch profiles” in Update data, or `interlock profile`."}),
+    h("div", {class: "row"}, filter, lean), body);
 }
 
 // ---------- search ----------
@@ -169,6 +186,29 @@ const SCHEMES = {"cc-trustee": "Charity Commission trustee", "cc-charity": "Char
   "parl-party": "Parliament party", "parl-text": "named in a register", "ec-donor": "Electoral Commission donor", "ec-entity": "Electoral Commission recipient"};
 const schemeName = s => SCHEMES[s] || s;
 const reviewTag = r => r === "confirmed" ? tag("confirmed by you", "ok") : r === "rejected" ? tag("rejected by you", "no") : null;
+const GENERIC_RE = /^(an? )?((british|uk|united kingdom|english|london|scottish|welsh)[- ]based )?((british|uk|english|scottish|welsh) )?(think[- ]?tank|organi[sz]ation|charity|company)( (in|of|based in|from) (the )?(uk|united kingdom|england|london|britain))?\.?$/i;
+const KIND_TITLES = {description: "Wikidata’s description", activities: "What it says it does (its own words, to the Charity Commission)",
+  objects: "Its legal objects", summary: "Wikipedia’s summary"};
+function about(e) {
+  const f = e.facts || [];
+  if (!f.length) return "";
+  const by = k => f.filter(x => x.kind === k);
+  const src = x => h("p", {class: "src"}, x.url ? ext(SOURCE_NAMES[x.source] || x.source, x.url) : (SOURCE_NAMES[x.source] || x.source), ` · ${x.licence} · retrieved ${x.retrieved.slice(0, 10)}`);
+  const text = (k) => by(k).map(x => h("div", {class: "fact"}, h("h4", {text: KIND_TITLES[k]}),
+    k === "objects" && x.value.length > 400 ? h("details", {}, h("summary", {text: x.value.slice(0, 200) + "…"}), h("p", {text: x.value})) : h("p", {text: x.value}), src(x)));
+  const struct = [...by("alignment"), ...by("ideology")];
+  const words = by("described_as");
+  const web = by("website")[0];
+  return h("section", {class: "about"}, h("h3", {text: "About"}),
+    ...["activities", "summary", "description", "objects"].flatMap(k => k === "description" && by(k).every(x => GENERIC_RE.test(x.value.trim())) ? [] : text(k)),
+    h("div", {class: "fact"}, h("h4", {text: "Political description"}),
+      struct.length || words.length ? "" : h("p", {class: "muted", text: "None found in Wikidata or Wikipedia. That isn’t the same as neutral."}),
+      ...struct.map(x => h("p", {}, leanTag(x), h("span", {class: "muted", text: ` political ${x.kind}, recorded in `}), ext("Wikidata", x.url))),
+      ...[...new Set(words.map(x => x.quote))].map(q => { const ws = words.filter(x => x.quote === q);
+        return h("div", {}, ws.map(leanTag), h("blockquote", {text: q}), src(ws[0])); }),
+      h("p", {class: "muted small", text: "What sources say, not Interlock’s judgement. Words matched in Wikipedia’s text can be about something else in the sentence: read the quote."})),
+    web ? h("p", {}, h("span", {class: "muted", text: "Website: "}), ext(web.value.replace(/^https?:\/\//, ""), web.value.startsWith("http") ? web.value : "https://" + web.value)) : "");
+}
 async function openEntity(id) {
   const opener = document.activeElement;
   detail.hidden = false;
@@ -214,7 +254,7 @@ async function openEntity(id) {
   detail.replaceChildren(btn("Close", closeDetail, "close"),
     h("p", {class: "eyebrow", text: kind}), h("h2", {id: "detail-title", tabindex: "-1", text: e.name}),
     h("p", {class: "muted", text: `${e.status} · ${e.added_by === "user" ? "added by you" : e.added_by === "seed" ? "seeded by you" : "found via " + e.added_by} · #${e.id}`}),
-    ids,
+    ids, about(e),
     h("h3", {text: `${e.claims.length} link${e.claims.length === 1 ? "" : "s"}`}),
     ...(e.claims.length ? sections : [h("p", {class: "muted", text: "No links yet. Fetch them in Update data once this has a register ID."})]),
     notesBlock(e.notes, {entity_id: e.id}, () => openEntity(e.id)), removeArea);
@@ -450,6 +490,17 @@ async function showUpdate() {
         field("Online lookups at most", max, "Cached answers (30 days) and the donations file don’t count.")),
       h("label", {class: "inline"}, all, "Start from every entity, not only the ones you confirmed (best with one source, such as the donations register)"),
       h("div", {class: "row"}, go)),
+    h("div", {class: "card form"}, h("h3", {text: "Profiles"}),
+      h("p", {class: "muted", text: "What each of your organisations says it does, and how Wikidata and Wikipedia describe its politics. About a minute for 130 organisations; cached for 30 days."}),
+      h("div", {class: "row"}, btn("Fetch profiles", async ev => {
+        const b2 = ev.target; b2.disabled = true; log.hidden = false; log.textContent = "Starting…";
+        try {
+          const job = await post("jobs", {kind: "profile", params: {}});
+          const fin = await watchJob(job.id, j => { log.textContent = j.progress.join("\n"); });
+          log.textContent = fin.progress.join("\n") + (fin.error ? "\n" + fin.error : "");
+        } catch (err) { log.textContent = err.message; }
+        b2.disabled = false;
+      }))),
     log,
     h("p", {class: "muted", text: "Adding names, seeding from Wikidata and matching IDs (resolve) are still done on the command line."}));
 }

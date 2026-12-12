@@ -132,6 +132,10 @@ def overview(store: Store) -> dict:
     money = sorted((c for c in claims if c["predicate"] in MONEY), key=lambda c: -amount(c["quote"]))
     control = [c for c in claims if c["predicate"] in CONTROL and (c["subject_id"] in mine or c["object_id"] in mine)]
 
+    facts = defaultdict(list)
+    for f in store.facts():
+        if f["entity_id"] in mine:
+            facts[f["entity_id"]].append(f)
     orgs = []
     for i in sorted(mine, key=lambda i: ents[i]["name"].lower()):
         e = ents[i]
@@ -141,6 +145,8 @@ def overview(store: Store) -> dict:
             "ids": [s for s, _ in store.identifiers(i)], "links": degree[i],
             "board_now": sum(1 for c in mine_claims if c["predicate"] in BOARD and c["object_id"] == i and not c["end"]),
             "money": sum(1 for c in mine_claims if c["predicate"] in MONEY),
+            "mission": _mission(facts[i]),
+            "leaning": _leaning(facts[i]),
         })
     return {
         "counts": store.counts(),
@@ -155,6 +161,41 @@ def overview(store: Store) -> dict:
         "control": [_claim(c) for c in control[:200]],
         "mine": orgs,
     }
+
+
+MISSION_ORDER = ("activities", "summary", "description", "objects")
+GENERIC = re.compile(r"^(an? )?((british|uk|united kingdom|english|london|scottish|welsh)[- ]based )?"
+                     r"((british|uk|english|scottish|welsh) )?(think[- ]?tank|organi[sz]ation|charity|company)"
+                     r"( (in|of|based in|from) (the )?(uk|united kingdom|england|london|britain))?\.?$", re.I)
+
+
+def _mission(facts: list) -> dict | None:
+    """What an organisation does, preferring its own words (Charity Commission), then
+    Wikipedia's first sentences, then Wikidata's description; generic labels are skipped."""
+    for kind in MISSION_ORDER:
+        for f in facts:
+            if f["kind"] != kind or GENERIC.match(f["value"].strip()):
+                continue
+            text = f["value"]
+            if kind == "summary":
+                sentences = re.split(r"(?<=[.!?])\s+", text)
+                text = " ".join(sentences[:2])
+            if sum(c.isupper() for c in text) > 0.6 * sum(c.isalpha() for c in text):
+                text = text.capitalize()  # legal objects are often all capitals
+            return {"text": text, "source": f["source"], "kind": kind}
+    return None
+
+
+def _leaning(facts: list) -> list[dict]:
+    """Political descriptions, structured ones (Wikidata) first, then terms in Wikipedia's text."""
+    order = {"alignment": 0, "ideology": 1, "described_as": 2}
+    out, seen = [], set()
+    for f in sorted((f for f in facts if f["kind"] in order), key=lambda f: order[f["kind"]]):
+        if f["value"].lower() in seen:
+            continue
+        seen.add(f["value"].lower())
+        out.append({"value": f["value"], "kind": f["kind"], "source": f["source"], "quote": f["quote"]})
+    return out
 
 
 def entity_list(store: Store, q: str, type_: str, limit: int) -> list[dict]:
@@ -177,6 +218,7 @@ def entity_detail(store: Store, eid: int) -> dict:
     return {"id": e["id"], "name": e["name"], "type": e["type"], "status": e["status"],
             "added_by": e["added_by"], "created_at": e["created_at"], "ids": _ids(store, eid),
             "notes": [dict(n) for n in store.notes(entity_id=eid)],
+            "facts": [dict(f) for f in store.facts(eid)],
             "claims": [_claim(c, store) for c in sorted(claims, key=lambda c: (c["predicate"], c["id"]))]}
 
 
@@ -236,7 +278,8 @@ class Jobs:
         return job
 
     def start(self, kind: str, project: str, params: dict) -> Job:
-        target = {"expand": self._expand, "suggest": self._suggest, "mentions": self._mentions}.get(kind)
+        target = {"expand": self._expand, "suggest": self._suggest, "mentions": self._mentions,
+                  "profile": self._profile}.get(kind)
         if target is None:
             raise AppError(400, "Unknown job.")
         with self.lock:
@@ -271,6 +314,22 @@ class Jobs:
         if proc.wait() != 0:
             raise RuntimeError(job.progress[-1] if job.progress else "expand failed")
         job.result = {"summary": next((l for l in reversed(job.progress) if l.startswith(("Done", "Stopped"))), "")}
+
+    def _profile(self, job: Job, params: dict) -> None:
+        from ..cli import profile_sources
+        from ..profile import fetch_profiles
+        store = open_project(job.project)
+        try:
+            ents = [e for e in store.entities() if e["type"] == "org" and e["added_by"] in ("user", "seed")]
+            job.progress.append(f"Profiling {len(ents)} organisations…")
+            done, stored, warnings = fetch_profiles(
+                store, profile_sources(store), ents,
+                lambda n, t: (n % 10 == 0 or n == t) and job.progress.append(f"{n}/{t} organisations"))
+        finally:
+            store.close()
+        job.progress += [f"  warning: {w}" for w in warnings[:10]]
+        job.progress.append(f"Done: {stored} facts for {done} of {len(ents)} organisations.")
+        job.result = {"summary": job.progress[-1]}
 
     def _suggest(self, job: Job, params: dict) -> None:
         from ..cli import make_sources

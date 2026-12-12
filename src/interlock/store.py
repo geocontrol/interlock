@@ -92,6 +92,20 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 CREATE INDEX IF NOT EXISTS notes_entity ON notes(entity_id);
 CREATE INDEX IF NOT EXISTS notes_claim ON notes(claim_id);
+CREATE TABLE IF NOT EXISTS facts (
+  id INTEGER PRIMARY KEY,
+  entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,                  -- description, activities, objects, summary, alignment, ideology, described_as, website
+  value TEXT NOT NULL,
+  source TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  url TEXT,
+  quote TEXT,
+  licence TEXT NOT NULL,
+  retrieved TEXT NOT NULL,
+  UNIQUE (entity_id, kind, source, value)
+);
+CREATE INDEX IF NOT EXISTS facts_entity ON facts(entity_id);
 CREATE TABLE IF NOT EXISTS cache (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -282,6 +296,24 @@ class Store:
             out.add((r["target_id"], d["scheme"], d["value"]))
         return out
 
+    # ---- facts: sourced descriptions of an organisation ---------------
+    def set_facts(self, eid: int, source: str, facts: list) -> int:
+        """Replace what one source says about an entity (a refresh, not an append)."""
+        with self.db:
+            self.db.execute("DELETE FROM facts WHERE entity_id = ? AND source = ?", (eid, source))
+            for f in facts:
+                self.db.execute(
+                    "INSERT OR IGNORE INTO facts (entity_id, kind, value, source, record_id, url, quote, licence, retrieved)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (eid, f.kind, f.value, source, f.record_id, f.url, f.quote, f.licence, now()))
+            self._audit("profile", "entity", eid, source=source, facts=len(facts))
+        return len(facts)
+
+    def facts(self, eid: int | None = None) -> list[sqlite3.Row]:
+        if eid is None:
+            return self.db.execute("SELECT * FROM facts ORDER BY entity_id, id").fetchall()
+        return self.db.execute("SELECT * FROM facts WHERE entity_id = ? ORDER BY id", (eid,)).fetchall()
+
     # ---- notes -------------------------------------------------------
     def add_note(self, text: str, entity_id: int | None = None, claim_id: int | None = None) -> int:
         """The user's own note on an entity or a link. Deleted with it."""
@@ -351,6 +383,7 @@ class Store:
                 f"UPDATE OR IGNORE claims SET {col} = ? WHERE {col} = ?", (keep, drop)
             )
         self.db.execute("UPDATE notes SET entity_id = ? WHERE entity_id = ?", (keep, drop))
+        self.db.execute("UPDATE OR IGNORE facts SET entity_id = ? WHERE entity_id = ?", (keep, drop))
         self.db.execute("DELETE FROM entities WHERE id = ?", (drop,))
         self._audit("merge", "entity", keep, merged=drop)
 

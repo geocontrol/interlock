@@ -77,6 +77,7 @@ interlock mentions [--review]              # MPs and peers whose registers name 
 interlock suggest                          # people who may be MPs, peers or political donors (by name: leads only)
 interlock suggest --review                 # confirm or reject each; confirmed IDs are followed by the next expand
 interlock boards --current                 # people on 2+ boards, counting only seats that haven't ended
+interlock profile                          # what each organisation does, and how sources describe its politics
 interlock app                              # local web app: overview, search, evidence, review queues, notes, graph, updates
 interlock view                             # the graph in your browser: filters, evidence, paths
 interlock view --export graph.html         # one self-contained page (holds personal data)

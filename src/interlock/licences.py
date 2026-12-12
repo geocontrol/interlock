@@ -37,6 +37,12 @@ ATTRIBUTION: dict[str, tuple[str, str, str]] = {
         "https://www.parliament.uk/site-information/copyright-parliament/open-parliament-licence/",
         "licence text read by the user, 11 December 2026",
     ),
+    "wikipedia": (
+        "Includes text from English Wikipedia, available under CC BY-SA 4.0. "
+        "Each summary links to its article; share-alike applies to anything built from the text.",
+        "https://creativecommons.org/licenses/by-sa/4.0/",
+        "Wikipedia's API rightsinfo, checked 12 December 2026",
+    ),
 }
 
 PERSONAL_DATA_NOTE = (

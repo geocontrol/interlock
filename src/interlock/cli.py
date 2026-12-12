@@ -54,6 +54,14 @@ def make_sources(store: Store) -> dict:
     return sources
 
 
+def profile_sources(store: Store) -> dict:
+    """Sources for `profile`: the usual ones plus Wikipedia (organisation summaries only)."""
+    from .sources.wikipedia import Wikipedia
+    sources = make_sources(store)
+    sources.setdefault("wikipedia", Wikipedia(Http(store, min_interval=0.2)))
+    return sources
+
+
 def by_scheme(sources: dict) -> dict[str, list]:
     """Sources to ask about each identifier scheme: the source that owns it, plus any
     that follow it (the donations register follows company numbers)."""
@@ -588,6 +596,27 @@ def view(port: int = typer.Option(0, help="Port to listen on (default: any free 
     db = store.path
     store.close()
     serve(db, port=port, open_browser=not no_open, echo=typer.echo)
+
+
+@app.command()
+def profile(entity: Optional[list[str]] = typer.Argument(None, help="Organisations (default: all you added or seeded)."),
+            project: Optional[str] = ProjectOpt):
+    """What each organisation says it does, and how sources describe its politics: Charity
+    Commission activities and objects, Wikidata's description and political alignment or
+    ideology, and Wikipedia's opening paragraph. Each fact keeps its source and licence."""
+    from .profile import fetch_profiles
+    store = open_store(project)
+    ents = ([pick_entity(store, e) for e in entity] if entity else
+            [e for e in store.entities() if e["type"] == "org" and e["added_by"] in ("user", "seed")])
+    typer.echo(f"Profiling {len(ents)} organisations…")
+    done, stored, warnings = fetch_profiles(store, profile_sources(store), ents)
+    for w in warnings[:10]:
+        typer.secho(f"  warning: {w}", fg=typer.colors.YELLOW)
+    leaning = {r["entity_id"] for r in store.facts() if r["kind"] in ("alignment", "ideology", "described_as")}
+    typer.echo(f"Done: {stored} facts for {done} of {len(ents)} organisations; "
+               f"{len(leaning & {e['id'] for e in ents})} have a political description from a source. "
+               "See them with `interlock app`.")
+    store.close()
 
 
 @app.command("app")

@@ -219,3 +219,12 @@ Reviewed every screen of `interlock app` at desktop and phone widths, on the thi
 - History: lookups that found nothing are hidden by default (177 on this project); actions in words.
 - Update data: labelled fields with a line of help each.
 - Later: the app now uses the whole window. The 1,200 px cap is gone, and the header lines up with the content. The overview is a two-column dashboard of panels (shared board members and money on the left, control and people on many boards on the right), and each panel scrolls on its own. Duplicate pairs sit in a card grid, three across on a wide screen. Checked at 1920, 1280 and 390 px wide: nothing scrolls sideways and there are no page errors.
+
+## 12 December 2026 · Missions and political descriptions
+
+The user asked for a summary of each think tank's mission and its political leaning. Interlock doesn't decide anyone's leaning; it shows what sources say, with the quote.
+- New `facts` table and an `interlock profile` command (also "Fetch profiles" in the app). Sources: the Charity Commission (the charity's own account of its activities, and its legal objects), Wikidata (description, political alignment P1387, political ideology P1142, website) and Wikipedia's opening paragraph (CC BY-SA 4.0, a new source; titles come from Wikidata sitelinks).
+- Political terms in Wikipedia's paragraph ("centre-right", "free-market", "non-partisan" and so on) are stored with the sentence they came from. A capitalised "Conservative" in mid-sentence usually names a person's party, so it counts only as "mentions the Conservative Party", and only when the sentence says "Conservative Party".
+- Think-tanks project: 521 facts for 129 of 131 organisations in 45 s. 108 have a mission text. **34 have a political description from a source**, and only 7 of those come from Wikidata's structured fields. The terms used most: conservative and liberal (5 each), "mentions the Conservative Party" (5), non-partisan and progressive (4 each), free-market, centre-right, cross-party and right-wing (3 each).
+- The app shows "What it does" and "Political description" columns in Your organisations, with a filter, and an "About" section in each organisation's panel with sources, licences and quotes. It says that registered charities must not be party-political, and that finding no description isn't the same as being neutral.
+- 106 tests.

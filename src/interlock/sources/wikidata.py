@@ -137,6 +137,37 @@ class Wikidata:
                     out[qid] = ent
         return out
 
+    def profiles(self, qids: list[str]) -> tuple[dict[str, list], dict[str, str]]:
+        """Description, political alignment (P1387), political ideology (P1142) and website
+        (P856) for each item, plus its English Wikipedia title."""
+        from ..profile import Fact
+        ents = self._entities(qids, props="descriptions|claims|sitelinks")
+        targets = {t for e in ents.values() for p in ("P1387", "P1142")
+                   for st in e.get("claims", {}).get(p, []) if (t := _target(st))}
+        names = {q: _label(e) for q, e in self._entities(list(targets), props="labels").items()} if targets else {}
+        facts: dict[str, list] = {}
+        titles: dict[str, str] = {}
+        for q, e in ents.items():
+            url = f"https://www.wikidata.org/wiki/{q}"
+            out = []
+            desc = (e.get("descriptions", {}).get("en") or {}).get("value")
+            if desc:
+                out.append(Fact("description", desc, q, LICENCE, url))
+            for p, kind in (("P1387", "alignment"), ("P1142", "ideology")):
+                for st in e.get("claims", {}).get(p, []):
+                    if st.get("rank") == "deprecated":
+                        continue
+                    t = _target(st)
+                    if t and names.get(t):
+                        out.append(Fact(kind, names[t], f"{q}/{p}/{t}", LICENCE, url))
+            for v in _string_values(e.get("claims", {}).get("P856", []))[:1]:
+                out.append(Fact("website", v, f"{q}/P856", LICENCE, url))
+            facts[q] = out
+            title = (e.get("sitelinks", {}).get("enwiki") or {}).get("title")
+            if title:
+                titles[q] = title
+        return facts, titles
+
     def search(self, name: str, type: str = "unknown", hint: str | None = None) -> list[Candidate]:
         data = self.http.get_json(API, params={
             "action": "wbsearchentities", "search": name, "language": "en",
