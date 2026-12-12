@@ -111,3 +111,41 @@ def test_profile_command_and_app_view(interlock_home, monkeypatch):
     assert [l["value"] for l in org["leaning"]] == ["example-ism", "progressive"]  # structured first
     assert len(entity_detail(s, eid)["facts"]) == 5
     s.close()
+
+
+def test_user_tags_are_separate_audited_and_orgs_only(tmp_path):
+    s = Store(tmp_path / "t" / "interlock.db")
+    org = s.add_entity("Example Policy Institute", "org")
+    other = s.add_entity("Example Policy Institute Ltd", "org")
+    person = s.add_entity("Person A", "person")
+    assert s.add_tag(org, "  Centre-Right ") and not s.add_tag(org, "centre-right")  # normalised, no duplicates
+    import pytest
+    with pytest.raises(ValueError):
+        s.add_tag(person, "left")  # never a political label on a person
+    with pytest.raises(ValueError):
+        s.add_tag(org, "   ")
+    s.add_tag(other, "check funding")
+    s.merge(org, other)
+    assert [t["tag"] for t in s.tags(org)] == ["centre-right", "check funding"]
+    assert s.facts(org) == []  # tags are not source facts
+    assert s.remove_tag(org, "check funding") and not s.remove_tag(org, "check funding")
+    actions = [r["action"] for r in s.reviews()]
+    assert actions.count("tag_added") == 2 and actions.count("tag_removed") == 1
+    s.remove_entity(org)
+    assert s.tags() == []
+    s.close()
+
+
+def test_tag_command_and_app(interlock_home):
+    eid = setup_project()
+    r = CliRunner()
+    out = r.invoke(app, ["tag", str(eid), "centre-left", "-p", "pp"])
+    assert out.exit_code == 0 and "centre-left (your tags)" in out.output
+    from interlock.app import act, Jobs, entity_detail, overview
+    act(Jobs(), "tag", {"project": "pp", "id": eid, "tag": "unclear"})
+    s = Store(paths.db_path("pp"))
+    assert overview(s)["mine"][0]["tags"] == ["centre-left", "unclear"]
+    assert entity_detail(s, eid)["all_tags"] == ["centre-left", "unclear"]
+    s.close()
+    act(Jobs(), "tag", {"project": "pp", "id": eid, "tag": "unclear", "remove": True})
+    assert "centre-left (your tags)" in r.invoke(app, ["tag", str(eid), "-p", "pp"]).output

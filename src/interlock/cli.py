@@ -619,6 +619,25 @@ def profile(entity: Optional[list[str]] = typer.Argument(None, help="Organisatio
     store.close()
 
 
+@app.command()
+def tag(entity: str = typer.Argument(..., help="Organisation (name, ID or number)."),
+        tags: Optional[list[str]] = typer.Argument(None, help="Tags to add, e.g. centre-right."),
+        remove: bool = typer.Option(False, "--remove", help="Remove these tags instead."),
+        project: Optional[str] = ProjectOpt):
+    """Your own tags on an organisation, kept apart from what sources say. With no tags,
+    lists the organisation's tags. People can't be tagged."""
+    store = open_store(project)
+    e = pick_entity(store, entity)
+    try:
+        for t in tags or []:
+            (store.remove_tag if remove else store.add_tag)(e["id"], t)
+    except ValueError as err:
+        fail(str(err))
+    now_tags = [t["tag"] for t in store.tags(e["id"])]
+    typer.echo(f"#{e['id']} {e['name']}: " + (", ".join(now_tags) if now_tags else "no tags") + " (your tags)")
+    store.close()
+
+
 @app.command("app")
 def app_cmd(port: int = typer.Option(0, help="Port to listen on (default: any free port)."),
             no_open: bool = typer.Option(False, "--no-open", help="Don't open a browser.")):

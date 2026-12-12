@@ -119,6 +119,10 @@ function table(heads, rows, cls) {
 const SOURCE_NAMES = {"charity-commission": "Charity Commission", "wikidata": "Wikidata", "wikipedia": "Wikipedia"};
 const leanTag = l => h("span", {class: "tag lean" + (l.kind === "described_as" ? " soft" : ""), title:
   l.kind === "described_as" ? `Wikipedia: “${l.quote}”` : `Wikidata: political ${l.kind}`, text: l.value});
+function refreshOrgs() {
+  const keep = [...main.querySelectorAll("input,select")].map(x => x.value);
+  showOrgs().then(() => main.querySelectorAll("input,select").forEach((x, i) => { if (keep[i] !== undefined && [...(x.options || [{value: keep[i]}])].some(o => o.value === keep[i])) { x.value = keep[i]; x.dispatchEvent(new Event("change")); x.dispatchEvent(new Event("input")); } }));
+}
 async function showOrgs() {
   const d = await api("overview");
   const filter = h("input", {type: "search", placeholder: "Filter by name or mission", "aria-label": "Filter organisations"});
@@ -126,28 +130,35 @@ async function showOrgs() {
   const lean = h("select", {"aria-label": "Political description"},
     h("option", {value: "", text: "Any political description"}), h("option", {value: "__any", text: "Has one from a source"}),
     h("option", {value: "__none", text: "None found"}), ...terms.map(t => h("option", {value: t, text: t})));
+  const mine = [...new Set(d.mine.flatMap(o => o.tags))].sort();
+  const tagSel = h("select", {"aria-label": "Your tags"},
+    h("option", {value: "", text: "Any of your tags"}), h("option", {value: "__any", text: "Tagged by you"}),
+    h("option", {value: "__none", text: "Not tagged yet"}), ...mine.map(t => h("option", {value: t, text: t})));
   const body = h("div");
   const draw = () => {
     const q = filter.value.toLowerCase();
     const rows = d.mine.filter(o => (o.name.toLowerCase().includes(q) || (o.mission && o.mission.text.toLowerCase().includes(q)))
-      && (!lean.value || (lean.value === "__any" ? o.leaning.length : lean.value === "__none" ? !o.leaning.length : o.leaning.some(l => l.value === lean.value))));
+      && (!lean.value || (lean.value === "__any" ? o.leaning.length : lean.value === "__none" ? !o.leaning.length : o.leaning.some(l => l.value === lean.value)))
+      && (!tagSel.value || (tagSel.value === "__any" ? o.tags.length : tagSel.value === "__none" ? !o.tags.length : o.tags.includes(tagSel.value))));
     body.replaceChildren(h("p", {class: "muted", text: `${rows.length} shown.`}),
-      table(["Organisation", "What it does", "Political description", ["Register IDs", "hide-sm"], ["Links", "num"], ["Board now", "num"], ["Money", "num"]], rows.map(o =>
+      table(["Organisation", "What it does", "Political description (sources)", "Your tags", ["Register IDs", "hide-sm"], ["Links", "num"], ["Board now", "num"], ["Money", "num"]], rows.map(o =>
       [linkBtn(o.name, () => openEntity(o.id)),
        o.mission ? h("span", {class: "mission"}, o.mission.text.length > 160 ? o.mission.text.slice(0, 157) + "…" : o.mission.text,
          h("span", {class: "muted", text: ` · ${SOURCE_NAMES[o.mission.source] || o.mission.source}`})) : h("span", {class: "muted", text: "not found"}),
        o.leaning.length ? h("span", {}, o.leaning.slice(0, 4).map(leanTag)) : h("span", {class: "muted", text: "none found"}),
+       h("span", {}, o.tags.map(t => myTag(t)), btn(o.tags.length ? "edit" : "+ tag", () => openEntity(o.id, {focusTag: true}), "small quiet")),
        o.ids.filter(s => s !== "wikidata").join(", ") || h("span", {class: "muted", text: "none"}),
        num(o.links), num(o.board_now), num(o.money)])));
   };
   filter.addEventListener("input", draw);
   lean.addEventListener("change", draw);
+  tagSel.addEventListener("change", draw);
   draw();
   const anyFacts = d.mine.some(o => o.mission || o.leaning.length);
   main.replaceChildren(h("h2", {text: `Your organisations (${d.mine.length})`}),
     h("p", {class: "muted", text: "The ones you added or seeded. A political description is what a source says, with its quote: hover a tag, or open the organisation. Interlock doesn’t judge leaning itself. Registered charities must not be party-political, whatever their reputation."}),
     anyFacts ? "" : h("p", {class: "card", text: "No missions or political descriptions yet: run “Fetch profiles” in Update data, or `interlock profile`."}),
-    h("div", {class: "row"}, filter, lean), body);
+    h("div", {class: "row"}, filter, lean, tagSel), body);
 }
 
 // ---------- search ----------
@@ -209,7 +220,25 @@ function about(e) {
       h("p", {class: "muted small", text: "What sources say, not Interlock’s judgement. Words matched in Wikipedia’s text can be about something else in the sentence: read the quote."})),
     web ? h("p", {}, h("span", {class: "muted", text: "Website: "}), ext(web.value.replace(/^https?:\/\//, ""), web.value.startsWith("http") ? web.value : "https://" + web.value)) : "");
 }
-async function openEntity(id) {
+const myTag = (t, onRemove) => h("span", {class: "tag mine", title: "Your tag"}, t,
+  onRemove ? h("button", {type: "button", class: "x", "aria-label": `Remove your tag ${t}`, text: "×", on: {click: onRemove}}) : "");
+function tagBlock(e, focus) {
+  const listId = "alltags";
+  const input = h("input", {type: "text", list: listId, placeholder: "e.g. centre-right, check funding", "aria-label": "New tag", maxlength: "60"});
+  const msg = h("span", {class: "err", role: "status"});
+  const save = async (tag, remove) => {
+    try { await post("tag", {id: e.id, tag, remove}); openEntity(e.id, {focusTag: !remove}); if (state.tab === "orgs") refreshOrgs(); }
+    catch (err) { msg.textContent = err.message; }
+  };
+  input.addEventListener("keydown", ev => { if (ev.key === "Enter" && input.value.trim()) save(input.value); });
+  const block = h("section", {class: "mytags"}, h("h3", {}, "Your tags ", h("span", {class: "muted small", text: "your own judgement, kept apart from the sources"})),
+    h("p", {}, e.tags.length ? e.tags.map(t => myTag(t, () => save(t, true))) : h("span", {class: "muted", text: "None yet."})),
+    h("div", {class: "row"}, input, btn("Add tag", () => input.value.trim() && save(input.value)), msg),
+    h("datalist", {id: listId}, (e.all_tags || []).map(t => h("option", {value: t}))));
+  if (focus) setTimeout(() => input.focus(), 0);
+  return block;
+}
+async function openEntity(id, opts) {
   const opener = document.activeElement;
   detail.hidden = false;
   detail.replaceChildren(h("p", {class: "muted", text: "Loading…"}));
@@ -254,11 +283,11 @@ async function openEntity(id) {
   detail.replaceChildren(btn("Close", closeDetail, "close"),
     h("p", {class: "eyebrow", text: kind}), h("h2", {id: "detail-title", tabindex: "-1", text: e.name}),
     h("p", {class: "muted", text: `${e.status} · ${e.added_by === "user" ? "added by you" : e.added_by === "seed" ? "seeded by you" : "found via " + e.added_by} · #${e.id}`}),
-    ids, about(e),
+    ids, e.type === "org" ? tagBlock(e, opts && opts.focusTag) : "", about(e),
     h("h3", {text: `${e.claims.length} link${e.claims.length === 1 ? "" : "s"}`}),
     ...(e.claims.length ? sections : [h("p", {class: "muted", text: "No links yet. Fetch them in Update data once this has a register ID."})]),
     notesBlock(e.notes, {entity_id: e.id}, () => openEntity(e.id)), removeArea);
-  $("detail-title").focus();
+  if (!(opts && opts.focusTag)) $("detail-title").focus();
   detail._opener = opener;
 }
 
@@ -507,7 +536,7 @@ async function showUpdate() {
 
 // ---------- history ----------
 const ACTIONS = {expand: "fetched links", link_id: "linked an ID", merge_confirmed: "confirmed a merge", confirm: "confirmed an ID", merge: "merged", review_claim: "reviewed a link",
-  note_added: "added a note", note_deleted: "deleted a note", duplicate_dismissed: "said not the same", suggestion_rejected: "rejected a suggestion",
+  note_added: "added a note", tag_added: "added your tag", tag_removed: "removed your tag", profile: "fetched a profile", note_deleted: "deleted a note", duplicate_dismissed: "said not the same", suggestion_rejected: "rejected a suggestion",
   remove: "removed", add: "added", export: "exported", no_match: "marked no match", candidates: "found candidates"};
 function describe(r) {
   const d = r.detail;

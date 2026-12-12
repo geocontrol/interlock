@@ -106,6 +106,12 @@ CREATE TABLE IF NOT EXISTS facts (
   UNIQUE (entity_id, kind, source, value)
 );
 CREATE INDEX IF NOT EXISTS facts_entity ON facts(entity_id);
+CREATE TABLE IF NOT EXISTS tags (
+  entity_id INTEGER NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (entity_id, tag)
+);
 CREATE TABLE IF NOT EXISTS cache (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -314,6 +320,38 @@ class Store:
             return self.db.execute("SELECT * FROM facts ORDER BY entity_id, id").fetchall()
         return self.db.execute("SELECT * FROM facts WHERE entity_id = ? ORDER BY id", (eid,)).fetchall()
 
+    # ---- the user's own tags (organisations only) ----------------------
+    def add_tag(self, eid: int, tag: str) -> bool:
+        """Tag an organisation. Tags are the user's own judgement, kept apart from what sources
+        say. People can't be tagged: a political label on a person is special-category data."""
+        tag = " ".join(tag.split()).lower()[:60]
+        if not tag:
+            raise ValueError("A tag needs some text.")
+        e = self.entity(eid)
+        if e is None:
+            raise KeyError(eid)
+        if e["type"] != "org":
+            raise ValueError("Only organisations can be tagged.")
+        with self.db:
+            cur = self.db.execute("INSERT OR IGNORE INTO tags (entity_id, tag, created_at) VALUES (?, ?, ?)",
+                                  (eid, tag, now()))
+            if cur.rowcount:
+                self._audit("tag_added", "entity", eid, tag=tag)
+        return bool(cur.rowcount)
+
+    def remove_tag(self, eid: int, tag: str) -> bool:
+        tag = " ".join(tag.split()).lower()
+        with self.db:
+            cur = self.db.execute("DELETE FROM tags WHERE entity_id = ? AND tag = ?", (eid, tag))
+            if cur.rowcount:
+                self._audit("tag_removed", "entity", eid, tag=tag)
+        return bool(cur.rowcount)
+
+    def tags(self, eid: int | None = None) -> list[sqlite3.Row]:
+        if eid is None:
+            return self.db.execute("SELECT * FROM tags ORDER BY tag").fetchall()
+        return self.db.execute("SELECT * FROM tags WHERE entity_id = ? ORDER BY tag", (eid,)).fetchall()
+
     # ---- notes -------------------------------------------------------
     def add_note(self, text: str, entity_id: int | None = None, claim_id: int | None = None) -> int:
         """The user's own note on an entity or a link. Deleted with it."""
@@ -384,6 +422,7 @@ class Store:
             )
         self.db.execute("UPDATE notes SET entity_id = ? WHERE entity_id = ?", (keep, drop))
         self.db.execute("UPDATE OR IGNORE facts SET entity_id = ? WHERE entity_id = ?", (keep, drop))
+        self.db.execute("UPDATE OR IGNORE tags SET entity_id = ? WHERE entity_id = ?", (keep, drop))
         self.db.execute("DELETE FROM entities WHERE id = ?", (drop,))
         self._audit("merge", "entity", keep, merged=drop)
 

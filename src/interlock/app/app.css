@@ -134,3 +134,10 @@ iframe.graph{height:calc(100vh - 175px)}
 .src{font-size:12px;color:var(--soft)}
 .small{font-size:12.5px}
 td .mission{display:block;min-width:300px}
+/* the user's own tags: filled, unlike source tags */
+.tag.mine{background:var(--acc);border-color:var(--acc);color:#fff;font-size:12px;margin:1px 4px 1px 0;display:inline-flex;align-items:center;gap:2px}
+.tag.mine .x{background:none;border:0;color:#fff;min-height:0;padding:0 2px;font-size:14px;line-height:1;cursor:pointer}
+.mytags{border-top:1px solid var(--line);margin-top:10px}
+.mytags h3{margin-bottom:4px}
+.mytags input{flex:1 1 200px}
+.tag.mine,.tag.lean{white-space:nowrap}

@@ -136,6 +136,9 @@ def overview(store: Store) -> dict:
     for f in store.facts():
         if f["entity_id"] in mine:
             facts[f["entity_id"]].append(f)
+    tags = defaultdict(list)
+    for t in store.tags():
+        tags[t["entity_id"]].append(t["tag"])
     orgs = []
     for i in sorted(mine, key=lambda i: ents[i]["name"].lower()):
         e = ents[i]
@@ -147,6 +150,7 @@ def overview(store: Store) -> dict:
             "money": sum(1 for c in mine_claims if c["predicate"] in MONEY),
             "mission": _mission(facts[i]),
             "leaning": _leaning(facts[i]),
+            "tags": tags[i],
         })
     return {
         "counts": store.counts(),
@@ -219,6 +223,8 @@ def entity_detail(store: Store, eid: int) -> dict:
             "added_by": e["added_by"], "created_at": e["created_at"], "ids": _ids(store, eid),
             "notes": [dict(n) for n in store.notes(entity_id=eid)],
             "facts": [dict(f) for f in store.facts(eid)],
+            "tags": [t["tag"] for t in store.tags(eid)],
+            "all_tags": sorted({t["tag"] for t in store.tags()}),
             "claims": [_claim(c, store) for c in sorted(claims, key=lambda c: (c["predicate"], c["id"]))]}
 
 
@@ -404,6 +410,16 @@ def act(jobs: Jobs, path: str, body: dict) -> dict:
             nid = store.add_note(str(body.get("text", ""))[:5000],
                                  entity_id=body.get("entity_id"), claim_id=body.get("claim_id"))
             return {"ok": True, "id": nid}
+        if path == "tag":
+            eid, tag = int(body["id"]), str(body.get("tag", ""))
+            if body.get("remove"):
+                store.remove_tag(eid, tag)
+            else:
+                try:
+                    store.add_tag(eid, tag)
+                except KeyError:
+                    raise AppError(404, "No such entity.")
+            return {"ok": True, "tags": [t["tag"] for t in store.tags(eid)]}
         if path == "note/delete":
             store.delete_note(int(body["id"]))
             return {"ok": True}
