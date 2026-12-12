@@ -218,3 +218,4 @@ Reviewed every screen of `interlock app` at desktop and phone widths, on the thi
 - Review: each queue shows how many items are waiting; duplicates first. Duplicate pairs show which register each record comes from, not raw IDs. Money links get an amount column and Confirm and Reject on each row.
 - History: lookups that found nothing are hidden by default (177 on this project); actions in words.
 - Update data: labelled fields with a line of help each.
+- Later: the app now uses the whole window. The 1,200 px cap is gone, and the header lines up with the content. The overview is a two-column dashboard of panels (shared board members and money on the left, control and people on many boards on the right), and each panel scrolls on its own. Duplicate pairs sit in a card grid, three across on a wide screen. Checked at 1920, 1280 and 390 px wide: nothing scrolls sideways and there are no page errors.

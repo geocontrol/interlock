@@ -5,7 +5,7 @@ const TOKEN = location.pathname.split("/")[1];
 const BASE = `/${TOKEN}/`;
 const $ = id => document.getElementById(id);
 const main = $("main"), detail = $("detail");
-const label = p => (p || "").replace(/_/g, " ");
+const label = p => ({has_significant_control_over: "controls"}[p] || (p || "").replace(/_/g, " "));
 const state = {project: null, tab: "overview", review: "dups", jobs: {}};
 
 function h(tag, props, ...kids) {
@@ -74,37 +74,39 @@ function show(tab) {
 // ---------- overview ----------
 async function showOverview() {
   const d = await api("overview");
-  $("counts").textContent = `${d.counts.entities} entities · ${d.counts.claims} links`;
+  $("counts").textContent = `${d.counts.entities.toLocaleString("en-GB")} entities · ${d.counts.claims.toLocaleString("en-GB")} links`;
   const tiles = h("div", {class: "tiles"},
     [["people", d.people], ["organisations", d.organisations], ["links", d.counts.claims],
      ["links you confirmed", d.reviewed.confirmed || 0], ["links you rejected", d.reviewed.rejected || 0],
      ["roles that have ended", d.ended]].map(([t, n]) => h("div", {class: "tile"}, h("b", {text: n.toLocaleString("en-GB")}), h("span", {text: t}))));
-  const out = [h("h2", {text: "Overview"}), tiles,
-    h("p", {class: "muted", text: "Sources: " + d.sources.map(([s, n]) => `${s} ${n}`).join(" · ")})];
-
-  out.push(h("h2", {text: "Board members shared between your organisations (current roles)"}));
-  out.push(d.shared.length ? table(["Organisation", "Organisation", "People"], d.shared.map(s =>
-    [linkBtn(s.a, () => openEntity(s.a_id)), linkBtn(s.b, () => openEntity(s.b_id)), num(s.people)]))
-    : h("p", {class: "muted", text: "None found by register ID. The same person can hold several IDs: check Review → Duplicates."}));
-
-  out.push(h("h2", {text: "People on two or more boards now"}));
-  out.push(d.boards.length ? table(["Person", "Boards", ""], d.boards.map(b =>
-    [linkBtn(b.name, () => openEntity(b.id)), b.orgs.join("; "), num(b.orgs.length)])) : h("p", {class: "muted", text: "None."}));
-
-  out.push(h("h2", {text: `Money: donations, gifts, visits and payments (${d.money_total})`}));
-  out.push(h("p", {class: "muted", text: "Largest first, by the figure in the record. Click a row for its evidence."}));
-  out.push(d.money.length ? table(["From", "Kind", "To", "Record", "Dates", "Source"], d.money.slice(0, 100).map(c =>
-    [linkBtn(c.subject_name, () => openEntity(c.subject_id)), label(c.predicate), linkBtn(c.object_name, () => openEntity(c.object_id)),
-     linkBtn((c.quote || c.record_id).slice(0, 90), () => openClaim(c)), dates(c), c.source])) : h("p", {class: "muted", text: "None."}));
-
-  out.push(h("h2", {text: "Control and ownership around your organisations"}));
-  out.push(d.control.length ? table(["Who", "Kind", "Of", "Dates", "Source"], d.control.map(c =>
-    [linkBtn(c.subject_name, () => openEntity(c.subject_id)), label(c.predicate), linkBtn(c.object_name, () => openEntity(c.object_id)), dates(c), c.source]))
-    : h("p", {class: "muted", text: "None recorded."}));
-  main.replaceChildren(...out);
+  const panel = (title, note, body, cls) => h("section", {class: "panel" + (cls ? " " + cls : "")},
+    h("h2", {text: title}), note ? h("p", {class: "muted", text: note}) : "", h("div", {class: "pbody"}, body));
+  const none = t => h("p", {class: "muted", text: t});
+  const shared = panel("Board members shared between your organisations", "Current roles, matched by register ID.",
+    d.shared.length ? table(["Organisation", "Organisation", ["People", "num"]], d.shared.map(s =>
+      [linkBtn(s.a, () => openEntity(s.a_id)), linkBtn(s.b, () => openEntity(s.b_id)), num(s.people)]))
+      : none("None found by register ID. The same person can hold several IDs: check Review → Possible duplicates."));
+  const control = panel("Control and ownership", "Around the organisations you added or seeded.",
+    d.control.length ? table(["Who", ["Kind", "hide-sm"], "Of", ["Dates", "hide-sm"]], d.control.map(c =>
+      [linkBtn(c.subject_name, () => openEntity(c.subject_id)), label(c.predicate), linkBtn(c.object_name, () => openEntity(c.object_id)),
+       h("span", {class: "nowrap", text: dates(c)})]))
+      : none("None recorded."));
+  const moneyP = panel(`Money: donations, gifts, visits and payments (${d.money_total})`, "Largest first, by the figure in the record.",
+    d.money.length ? table(["From", ["Kind", "hide-sm"], "To", ["Amount", "num"], ["Dates", "hide-sm"], ""], d.money.slice(0, 100).map(c =>
+      [linkBtn(c.subject_name, () => openEntity(c.subject_id)), h("span", {class: "nowrap", text: label(c.predicate)}), linkBtn(c.object_name, () => openEntity(c.object_id)),
+       h("span", {class: "num", text: money(c) ? "£" + money(c).toLocaleString("en-GB") : ""}), h("span", {class: "nowrap", text: dates(c)}), linkBtn("evidence", () => openClaim(c))]))
+      : none("None."), "wide");
+  const boards = panel("People on two or more boards now", "Every current board seat they hold, not only yours.",
+    d.boards.length ? table(["Person", "Boards", ["", "num"]], d.boards.map(b =>
+      [linkBtn(b.name, () => openEntity(b.id)), b.orgs.join("; "), num(b.orgs.length)])) : none("None."), "wide");
+  main.replaceChildren(
+    h("div", {class: "pagehead"}, h("h2", {text: "Overview"}),
+      h("p", {class: "muted", text: "Sources: " + d.sources.map(([s, n]) => `${s} ${n.toLocaleString("en-GB")}`).join(" · ")})),
+    tiles,
+    h("div", {class: "dash"}, h("div", {class: "col"}, shared, moneyP), h("div", {class: "col"}, control, boards)));
 }
 const num = n => h("span", {class: "num", text: String(n)});
-const dates = c => (c.start || c.end) ? `${c.start || "?"} to ${c.end || "now"}` : "";
+const dates = c => (c.start || c.end) ? `${c.start || "?"} – ${c.end || "now"}` : "";
 function table(heads, rows, cls) {
   // heads: strings, or [text, className] to style a column (e.g. "num", "hide-sm")
   const hc = heads.map(x => Array.isArray(x) ? x[1] : "");
@@ -385,7 +387,7 @@ async function reviewDups(area) {
   const draw = () => area.replaceChildren(
     h("p", {text: "Each pair may be one person or organisation recorded twice, in different registers. Open either name to compare their links. Merging joins them; “Not the same” is remembered."}),
     h("p", {class: "muted", text: pairs.length ? `${pairs.length} pairs, controlling bodies first.` : "No suggestions."}),
-    ...pairs.slice(0, shown).map(p => {
+    h("div", {class: "cards"}, ...pairs.slice(0, shown).map(p => {
       const msg = h("span", {role: "status"});
       const done = t => { p.done = t; draw(); };
       return h("div", {class: "card pair" + (p.done ? " decided" : "")},
@@ -395,7 +397,7 @@ async function reviewDups(area) {
           btn("Same: merge", async () => { try { await post("merge", {keep: p.a.id, drop: p.b.id}); done("merged"); } catch (err) { msg.textContent = err.message; } }, "primary"),
           btn("Not the same", async () => { try { await post("duplicates/dismiss", {a: p.a.id, b: p.b.id}); done("dismissed"); } catch (err) { msg.textContent = err.message; } }),
           msg));
-    }),
+    })),
     shown < pairs.length ? btn(`Show 50 more (${pairs.length - shown} left)`, () => { shown += 50; draw(); }) : "");
   draw();
 }

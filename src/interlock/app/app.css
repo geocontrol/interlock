@@ -99,3 +99,27 @@ button.small{min-height:30px;padding:2px 9px;font-size:13px}
   .pair .sides{grid-template-columns:1fr}
   .pair .vs{display:none}
 }
+/* use the full window, 12 Dec */
+main{max-width:none;padding:20px clamp(16px,2.5vw,40px)}
+main > p,.lead,main > .muted{max-width:80ch}
+.pagehead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px}
+.pagehead h2{margin:0}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin:12px 0 18px}
+.dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:18px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
+.panel h2{margin:0 0 2px;font-size:16px}
+.panel > .muted{margin:0 0 10px}
+.panel .pbody{max-height:440px;overflow:auto}
+.panel.wide .pbody{max-height:560px}
+.panel table{border:0;border-radius:0}
+.panel thead th{position:sticky;top:0;background:var(--panel);z-index:1}
+@media(min-width:1700px){.dash{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:12px;align-items:start}
+.cards .card{margin:0}
+.card.form{max-width:1100px}
+iframe.graph{height:calc(100vh - 175px)}
+.dash{grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr))}
+.dash .col{display:grid;gap:18px;align-content:start;min-width:0}
+@media(min-width:1700px){.dash{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.top,.notice,.tabs{padding-left:clamp(16px,2.5vw,40px);padding-right:clamp(16px,2.5vw,40px)}
+.tabs button:first-child{margin-left:-12px}
