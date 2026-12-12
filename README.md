@@ -70,6 +70,10 @@ interlock claims "Person A"                # every link, with source and record 
 interlock claim reject 12 --reason "different person"
 interlock log                              # who decided what, and when
 interlock expand --all -s electoral-commission  # check every company in the project against the donations register
+interlock seed wikidata --instance-of Q155271 --country Q145   # every organisation of one kind (here: UK think tanks), with their company and charity numbers
+interlock seed wikidata --item Q1054214    # particular organisations by Wikidata ID
+interlock remove "Some Org"                # delete an entity and its links for good
+interlock mentions [--review]              # MPs and peers whose registers name your organisations; stored only when you confirm
 interlock suggest                          # people who may be MPs, peers or political donors (by name: leads only)
 interlock suggest --review                 # confirm or reject each; confirmed IDs are followed by the next expand
 interlock boards --current                 # people on 2+ boards, counting only seats that haven't ended
@@ -132,7 +136,7 @@ Rules: `CLAUDE.md` (from baseline design v0.1). Status at 13:45, 11 December 202
 | Rule | Status | Note |
 |---|---|---|
 | 1 Retention schedule | ✓ | `docs/retention.md` covers every store built so far |
-| 1.1 Hard deletes | partial | `project delete` removes the whole project and lists exports to delete by hand. Erasing a single entity is still a gap |
+| 1.1 Hard deletes | partial | `project delete` removes the whole project and lists exports to delete by hand. `remove` hard-deletes one entity, its links and anything left unlinked; earlier review-log entries still hold the name (append-only), and the 30-day cache may hold source answers that mention it |
 | 1.2 Log pruning | n/a | No log files yet; output goes to the terminal only. The review log is kept for the life of the project |
 | 1.3 Media and temp cleanup | n/a | No uploads or temp files yet (version 2 adds documents) |
 | 1.4 Data masking | partial | Tests and fixtures are synthetic by rule. No masking on screen: it's a local research tool |

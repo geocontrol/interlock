@@ -87,6 +87,27 @@ class Http:
                 self.sleep(self.min_interval - gap)
         self._last = self.clock()
 
+    def get_bytes(self, url: str, params: dict | None = None) -> bytes:
+        """A binary download (e.g. a register's zip), cached like JSON answers."""
+        import base64
+        key = "bytes:" + hashlib.sha256(json.dumps([url, sorted((params or {}).items())]).encode()).hexdigest()
+        if self.store is not None:
+            hit = self.store.cache_get(key)
+            if hit is not None:
+                return base64.b64decode(hit)
+        host = httpx.URL(url).host
+        self._throttle()
+        self.requests += 1
+        try:
+            resp = self.client.get(url, params=params)
+        except httpx.HTTPError as e:
+            raise SourceError(f"Could not reach {host}: {type(e).__name__}") from e
+        if resp.status_code >= 400:
+            raise SourceError(f"{host} returned {resp.status_code}")
+        if self.store is not None:
+            self.store.cache_put(key, base64.b64encode(resp.content).decode())
+        return resp.content
+
     def get_json(self, url: str, params: dict | None = None, headers: dict | None = None) -> dict:
         key = hashlib.sha256(
             json.dumps([url, sorted((params or {}).items())]).encode()

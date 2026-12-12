@@ -591,6 +591,142 @@ def view(port: int = typer.Option(0, help="Port to listen on (default: any free 
 
 
 @app.command()
+def remove(entity: list[str] = typer.Argument(..., help="Entities to remove (name, ID or number)."),
+           yes: bool = typer.Option(False, "--yes", help="Don't ask."),
+           project: Optional[str] = ProjectOpt):
+    """Delete entities and their links for good, plus anything left unlinked that a source
+    found. Earlier review-log entries keep their text; `project delete` removes everything."""
+    store = open_store(project)
+    ents = [pick_entity(store, e) for e in entity]
+    for e in ents:
+        typer.echo(f"#{e['id']} {e['name']}")
+    if not yes and not typer.confirm(f"Remove {len(ents)} entit{'y' if len(ents) == 1 else 'ies'} and their links?"):
+        raise typer.Exit()
+    for e in ents:
+        if store.entity(e["id"]) is None:
+            continue
+        n = store.remove_entity(e["id"])
+        typer.echo(f"Removed #{e['id']}: {n['claims']} links, {n['orphans']} entities left with no links.")
+
+
+@app.command()
+def seed(source: str = typer.Argument(..., help="Where the list comes from: wikidata."),
+         instance_of: Optional[str] = typer.Option(None, "--instance-of",
+                                                   help="Wikidata class, e.g. Q155271 (think tank); subclasses count."),
+         item: Optional[list[str]] = typer.Option(None, "--item", help="Particular Wikidata items, e.g. Q1054214."),
+         country: Optional[str] = typer.Option(None, "--country", help="Wikidata country, e.g. Q145 (United Kingdom)."),
+         include_dissolved: bool = typer.Option(False, "--include-dissolved", help="Keep items with a dissolution date."),
+         project: Optional[str] = ProjectOpt):
+    """Add every organisation of one kind from Wikidata, with the company and charity
+    numbers it records. Matched by ID, so nothing to resolve; remove any you don't want
+    with `interlock remove`."""
+    if source != "wikidata":
+        fail("seed works with wikidata only, for now.")
+    if not instance_of and not item:
+        fail("Give --instance-of (a class) or one or more --item IDs.")
+    store = open_store(project)
+    wd = get_source(make_sources(store), "wikidata")
+    try:
+        items = wd.members_of_class(instance_of, country, include_dissolved, items=item)
+    except SourceError as e:
+        fail(str(e))
+    added = known = numbers = 0
+    for ref, others in items:
+        if store.entity_for_ref(ref) is not None:
+            known += 1
+            continue
+        eid = store.add_entity(ref.label, "org", added_by="seed")
+        how = f"seed:{instance_of}" + (f"/{country}" if country else "") if instance_of else "seed:item"
+        eid = store.confirm(eid, ref, how=how)
+        for other in others:
+            dup = store.link_identifier(eid, other, via=f"wikidata:{ref.value}")
+            numbers += 1
+            if dup is not None:
+                typer.secho(f"  possible duplicate: #{eid} and #{dup} share {other.scheme}:{other.value}",
+                            fg=typer.colors.YELLOW)
+        added += 1
+    with_no = sum(1 for _, o in items if not o)
+    typer.echo(f"{len(items)} found on Wikidata: {added} added, {known} already in the project. "
+               f"{numbers} company or charity numbers attached; {with_no} have neither, so "
+               "`interlock resolve -s charity-commission` or `-s companies-house` can find them.")
+    typer.echo("Check the list (`interlock list`) and remove any that don't belong.")
+
+
+@app.command()
+def mentions(entity: Optional[list[str]] = typer.Option(None, "--entity", "-e", help="Only these organisations."),
+             review: bool = typer.Option(False, "--review", help="Confirm, organisation by organisation, "
+                                         "that the register entries mean it."),
+             project: Optional[str] = ProjectOpt):
+    """Find MPs and peers whose registers of interests name the organisations you added or
+    seeded: donors, payers, shareholdings, and roles in the Lords register.
+
+    Matching is by name, so nothing is stored until you confirm: with --review, each
+    organisation's entries are shown, and the ones you confirm are added and merged into it."""
+    store = open_store(project)
+    src = get_source(make_sources(store), "parliament")
+    if entity:
+        orgs = [pick_entity(store, e) for e in entity]
+    else:
+        orgs = [e for e in store.entities() if e["type"] == "org" and e["added_by"] in ("user", "seed")]
+    if not orgs:
+        fail("No organisations to look for. Add or seed some first.")
+    typer.echo(f"Looking for {len(orgs)} organisations in the latest Commons register and the Lords register…")
+    found, warnings = src.mentions([o["name"] for o in orgs])
+    for w in warnings:
+        typer.secho(f"  warning: {w}", fg=typer.colors.YELLOW)
+    rejected = store.rejected_suggestions()
+    hits = 0
+    for org in orgs:
+        claims = []
+        rows = []
+        for c in found.get(org["name"], []):
+            member, other = (c.subject, c.object) if c.subject.scheme == "parl-member" else (c.object, c.subject)
+            if other.scheme != "parl-text" or (org["id"], other.scheme, other.value) in rejected:
+                if other.scheme != "parl-text" and store.entity_for_ref(other) != org["id"]:
+                    claims.append(c)  # e.g. a donor's company number: matched by ID, not name
+                    rows.append((member.label, c.predicate, other.label, c.quote or ""))
+                continue
+            claims.append(c)
+            rows.append((member.label, c.predicate, other.label, c.quote or ""))
+        if not rows:
+            continue
+        hits += 1
+        people = len({r[0] for r in rows})
+        typer.secho(f"\n#{org['id']} {org['name']}: {len(rows)} register entr{'y' if len(rows) == 1 else 'ies'}, "
+                    f"{people} MP{'s' if people != 1 else ''} or peer{'s' if people != 1 else ''}", bold=True)
+        for who, pred, named, quote in rows[:8]:
+            typer.echo(f"   {who} · {pred.replace('_', ' ')} · “{named}”" + (f": {quote[:90]}" if quote else ""))
+        if len(rows) > 8:
+            typer.echo(f"   … and {len(rows) - 8} more")
+        if not review:
+            continue
+        ans = typer.prompt(f"   Do these entries mean #{org['id']} {org['name']}? y = yes, n = no, s = skip, q = stop",
+                           default="s").strip().lower()
+        if ans == "q":
+            break
+        if ans == "y":
+            # Only now are the entries stored, and the names as written merged into the organisation.
+            store.add_claims(claims)
+            texts = {store.entity_for_ref(o) for c in claims
+                     for o in (c.subject, c.object) if o.scheme == "parl-text"} - {None, org["id"]}
+            for tid in texts:
+                if store.entity(tid) is not None:
+                    store.merge(org["id"], tid, reason="mentions: confirmed register entries name this organisation")
+            typer.echo(f"   Added {len(claims)} entr{'y' if len(claims) == 1 else 'ies'} and merged them into #{org['id']}.")
+        elif ans == "n":
+            for c in claims:
+                for o in (c.subject, c.object):
+                    if o.scheme == "parl-text":
+                        store.reject_suggestion(org["id"], o)
+            typer.echo("   Not added; won't be offered again.")
+    if not hits:
+        typer.echo("No register entries name these organisations.")
+    elif not review:
+        typer.echo("\nNothing has been added yet. To confirm the entries mean your organisations and add "
+                   "them: interlock mentions --review")
+
+
+@app.command()
 def suggest(source: Optional[str] = typer.Option(None, "--source", "-s",
                                                 help="Only parliament or electoral-commission."),
             review: bool = typer.Option(False, "--review", help="Go through each one: confirm, reject or skip."),

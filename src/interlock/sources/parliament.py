@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 
 from ..model import Candidate, FoundClaim, Ref
-from .base import Http, NotFound, rank_candidates
+from .base import Http, NotFound, SourceError, rank_candidates
 
 MEMBERS = "https://members-api.parliament.uk/api"
 INTERESTS = "https://interests-api.parliament.uk/api/v1"
@@ -60,6 +60,22 @@ def norm(name: str) -> str:
     s = re.sub(r"[^a-z0-9& ]+", " ", name.lower())
     s = re.sub(r"\b(the|ltd|limited|plc|llp|inc|co|company|uk)\b", " ", s)
     return " ".join(s.split())
+
+
+COMMONS_NAME_COLUMNS = ("PayerName", "DonorName", "DonorCompanyName", "OrganisationName")
+
+
+def name_matches(key: str, text: str, free_text: bool = False) -> bool:
+    """Does normalised `text` name the organisation with normalised name `key`?
+    A one-word name must be the whole field (so "Reform" doesn't match "Reform UK");
+    in free text (Lords entries) a one-word name must stand alone as a word."""
+    if not key or not text:
+        return False
+    if text == key:
+        return True
+    if len(key.split()) < 2 and not free_text:
+        return False
+    return re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", text) is not None
 
 
 def predicate_for_role(role: str) -> str:
@@ -263,6 +279,87 @@ class Parliament:
         if not found:
             self.warnings.append(f"no Lords register entry found for member {me.value}")
         return out
+
+    # ---- organisations named in the registers -------------------------
+    def mentions(self, names: list[str]) -> tuple[dict[str, list[FoundClaim]], list[str]]:
+        """Register entries that name each organisation, from the latest Commons register
+        (one zip download) and a Lords register search per name. Returns claims per name and
+        warnings. Matching is on the name, so each organisation's matches need a person to
+        confirm they mean it."""
+        warnings: list[str] = []
+        out: dict[str, list[FoundClaim]] = {n: [] for n in names}
+        keys = {n: norm(n) for n in names if norm(n)}
+
+        # Commons: which interests name which organisation, then the member's claims for them.
+        wanted: dict[str, dict[str, set[str]]] = {}  # member id -> interest id -> names
+        for row in self._commons_rows(warnings):
+            values = [row.get(c) for c in COMMONS_NAME_COLUMNS] + \
+                     [v for k, v in row.items() if k.startswith("Donors_Name_")]
+            for n, key in keys.items():
+                if any(v and name_matches(key, norm(v)) for v in values):
+                    iid = row.get("Parent Interest ID") or row["ID"]
+                    wanted.setdefault(row["MNIS ID"], {}).setdefault(str(iid), set()).add(n)
+        for mid, interests in wanted.items():
+            try:
+                claims = self.links(Ref("parl-member", str(mid), "", "person"))
+            except SourceError as e:
+                warnings.append(f"member {mid}: {e}")
+                continue
+            for c in claims:
+                iid = c.record_id.split("/")[1] if c.record_id.startswith("commons/") else None
+                for n in interests.get(iid, ()):
+                    other = c.object if c.subject.value == str(mid) else c.subject
+                    if other.scheme == "ch-company" or name_matches(keys[n], norm(other.label)):
+                        out[n].append(c)
+
+        # Lords: the register search matches loosely, so keep entries with the name itself.
+        for n, key in keys.items():
+            for page in range(1, 6):
+                try:
+                    data = self.http.get_json(f"{MEMBERS}/LordsInterests/Register",
+                                              params={"searchTerm": n, "page": page})
+                except SourceError as e:
+                    warnings.append(f"Lords search for {n}: {e}")
+                    break
+                items = data.get("items", []) or []
+                for item in items:
+                    v = item.get("value", {})
+                    m = v.get("member") or {}
+                    me = Ref("parl-member", str(m.get("id")), m.get("nameDisplayAs", ""), "person")
+                    for cat in v.get("interestCategories", []):
+                        for interest in self._flatten(cat.get("interests", [])):
+                            text = interest.get("interest") or ""
+                            if interest.get("deletedWhen") or not name_matches(key, norm(text), free_text=True):
+                                continue
+                            if len(key.split()) < 2 and not re.search(rf"(?<!\w){re.escape(n.strip())}(?!\w)", text):
+                                continue  # one-word names: as written, capitals included ("SustainAbility")
+                            out[n].append(self._claim(
+                                me, predicate_for_role(text), self._text_ref(me, n, "org"),
+                                f"lords/{interest['id']}", f"{SITE}/{me.value}/registeredinterests", "low",
+                                (interest.get("createdWhen") or "")[:10] or None, None, text,
+                                {"category": cat.get("name", ""), "matched_name": n}))
+                if len(items) < 20 or page * 20 >= data.get("totalResults", 0):
+                    break
+        return out, warnings
+
+    def _commons_rows(self, warnings: list[str]) -> list[dict]:
+        """Every entry in the latest published Commons register, from its CSV export."""
+        import csv
+        import io
+        import zipfile
+        try:
+            reg = self.http.get_json(f"{INTERESTS}/Registers", params={"Take": 1})
+            rid = reg["items"][0]["id"]
+            blob = self.http.get_bytes(f"{INTERESTS}/Interests/csv", params={"RegisterId": rid})
+        except (SourceError, KeyError, IndexError) as e:
+            warnings.append(f"Commons register download failed: {e}")
+            return []
+        rows = []
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            for info in z.infolist():
+                with z.open(info) as f:
+                    rows += list(csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig")))
+        return rows
 
     def _flatten(self, interests: list) -> list[dict]:
         out = []

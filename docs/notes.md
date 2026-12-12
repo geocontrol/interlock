@@ -6,6 +6,29 @@ The project report page (a private artifact) summarises these notes. Its source 
 
 ---
 
+## 12 December 2026
+
+### 13:39 · Second test case: a whole sector from Wikidata
+A second hand test, run for the Media Hack Day on public registers only (nothing from the hack day's dataset). Results stay in the user's data folder (project `think-tanks`).
+
+**New commands**
+- **`seed wikidata --instance-of <class> --country <country>`** adds every organisation of one kind, counting subclasses, and country given directly or through the headquarters. It brings in company and charity numbers where Wikidata has them. **`--item Q…`** adds particular organisations. Item IDs are checked before they go into the query.
+- **`remove`** hard-deletes one entity, its links, and anything left unlinked that a source found (rule 1.1). The audit entry holds counts, not the name.
+- **`mentions`** finds MPs and peers whose registers name the organisations. Commons: the latest register's CSV export (one zip of about 4,000 entries) is searched by its donor, payer and organisation columns, then the member's entries come through the existing adapter. Lords: the register search, keeping only entries with the exact name. **Nothing is stored until the user confirms, organisation by organisation.**
+
+**What the run showed**
+- **Wikidata is incomplete for this sector:** 107 items typed as think tanks, but several well-known ones are typed "research institute", "pressure group" or just "organization". 24 were added by ID after a check of their descriptions. The headquarters property (P159) shows several sharing one street address: worth following later.
+- **Register IDs:** 66 came with numbers from Wikidata; the user approved 26 more exact-name matches (6 uncertain ones left out). 57 still have none: many are university centres or unincorporated societies.
+- **3,134 links.** Only 2 people sit on two think-tank boards now by ID, and 4 pairs by name; 94 same-name overlaps across all past seats. Board interlocks between think tanks are rare; the links run outwards, to companies and politics.
+- **Money, by ID:** 40 donation links in the party donations register, all from the think tanks' own company numbers, most from one organisation. 6 gifts or donations to MPs in the Commons register, by company number.
+- **By name, for confirmation:** 13 organisations named in 25 register entries.
+
+**Problems found and fixed**
+1. **One-word names matched ordinary words** in the Lords' free text ("SustainAbility" matched "sustainability"): 11 false entries. One-word names now have to appear exactly as written, capitals included.
+2. **`mentions` stored entries before confirmation**, so those false matches went into the project. It now stores nothing until confirmed; the earlier entries were removed with `remove` (31 register-name entities, 29 members left unlinked).
+3. Two companies share one think tank's name; only one is the seeded organisation. `duplicates` doesn't yet suggest same-name organisations that both have company numbers.
+- 94 tests.
+
 ## 11 December 2026
 
 ### 21:25 · `suggest`, and controlling bodies in `duplicates`

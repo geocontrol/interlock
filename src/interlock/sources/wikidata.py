@@ -12,6 +12,8 @@ organisation as a board seat"), because the Action API can't answer that.
 
 from __future__ import annotations
 
+import re
+
 from ..model import Candidate, FoundClaim, Ref
 from .base import Http, SourceError, rank_candidates
 
@@ -157,6 +159,48 @@ class Wikidata:
             for value in _string_values(ent.get("claims", {}).get(pid, [])):
                 out.append(Ref(scheme, value, ref.label, ref.type, f"from Wikidata {pid}"))
         return out
+
+    def members_of_class(self, cls: str | None, country: str | None = None,
+                         include_dissolved: bool = False,
+                         items: list[str] | None = None) -> list[tuple[Ref, list[Ref]]]:
+        """Items that are an instance of `cls` or a subclass of it (e.g. Q155271, think
+        tank), optionally in `country` (e.g. Q145, United Kingdom) directly or through
+        their headquarters; or the given `items`. Each comes with the Companies House and
+        charity numbers Wikidata records for it."""
+        for q in [cls, country, *(items or [])]:
+            if q is not None and not re.fullmatch(r"Q[1-9][0-9]*", q):
+                raise SourceError(f"{q!r} isn't a Wikidata item ID like Q155271")
+        if items:
+            where = ["VALUES ?item { " + " ".join(f"wd:{q}" for q in items) + " }"]
+        else:
+            where = [f"?item wdt:P31/wdt:P279* wd:{cls} ."]
+            if country:
+                where.append(f"{{ ?item wdt:P17 wd:{country} }} UNION {{ ?item wdt:P159/wdt:P17 wd:{country} }}")
+            if not include_dissolved:
+                where.append("FILTER NOT EXISTS { ?item wdt:P576 ?ended }")
+        query = ("SELECT DISTINCT ?item ?itemLabel ?itemDescription ?ch ?cc WHERE { " + " ".join(where) +
+                 " OPTIONAL { ?item wdt:P2622 ?ch } OPTIONAL { ?item wdt:P3057 ?cc }"
+                 ' SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } }')
+        data = self.http.get_json(SPARQL, params={"query": query, "format": "json"},
+                                  headers={"Accept": "application/sparql-results+json"})
+        items: dict[str, tuple[Ref, list[Ref]]] = {}
+        for b in data.get("results", {}).get("bindings", []):
+            qid = b["item"]["value"].rsplit("/", 1)[-1]
+            label = b.get("itemLabel", {}).get("value", qid)
+            if qid not in items:
+                items[qid] = (Ref("wikidata", qid, label, "org", b.get("itemDescription", {}).get("value", "")), [])
+            others = items[qid][1]
+            if "ch" in b:
+                ref = Ref("ch-company", b["ch"]["value"].strip(), label, "org",
+                          "company number from Wikidata (P2622)")
+                if ref not in others:
+                    others.append(ref)
+            if "cc" in b:
+                ref = Ref("cc-charity", b["cc"]["value"].strip(), label, "org",
+                          "charity number from Wikidata (P3057)")
+                if ref not in others:
+                    others.append(ref)
+        return sorted(items.values(), key=lambda x: x[0].label.lower())
 
     def _incoming(self, qid: str) -> list[tuple[str, str, str]]:
         """(property, other entity, statement id) for statements pointing at qid.

@@ -120,18 +120,19 @@ class Store:
         return self.db.execute("SELECT * FROM reviews ORDER BY id").fetchall()
 
     # ---- entities ----------------------------------------------------
-    def add_entity(self, name: str, type: str = "unknown", hint: str | None = None) -> int:
+    def add_entity(self, name: str, type: str = "unknown", hint: str | None = None,
+                   added_by: str = "user") -> int:
         name = name.strip()
         if not name:
             raise ValueError("A name is needed.")
         with self.db:
             cur = self.db.execute(
                 "INSERT INTO entities (name, type, hint, status, added_by, created_at)"
-                " VALUES (?, ?, ?, 'pending', 'user', ?)",
-                (name, type, hint, now()),
+                " VALUES (?, ?, ?, 'pending', ?, ?)",
+                (name, type, hint, added_by, now()),
             )
             eid = cur.lastrowid
-            self._audit("add", "entity", eid, name=name, type=type, hint=hint)
+            self._audit("add", "entity", eid, name=name, type=type, hint=hint, added_by=added_by)
         return eid
 
     def entity(self, eid: int) -> sqlite3.Row | None:
@@ -270,6 +271,22 @@ class Store:
             d = json.loads(r["detail"])
             out.add((r["target_id"], d["scheme"], d["value"]))
         return out
+
+    def remove_entity(self, eid: int) -> dict[str, int]:
+        """Hard-delete an entity, its IDs, candidates and links, then any entities left with
+        no links that a source found (not ones you added or seeded). The audit entry holds
+        counts, not the name."""
+        with self.db:
+            claims = self.db.execute(
+                "SELECT COUNT(*) FROM claims WHERE subject_id = ? OR object_id = ?", (eid, eid)
+            ).fetchone()[0]
+            self.db.execute("DELETE FROM entities WHERE id = ?", (eid,))
+            orphans = self.db.execute(
+                "DELETE FROM entities WHERE added_by NOT IN ('user', 'seed') AND id NOT IN"
+                " (SELECT subject_id FROM claims UNION SELECT object_id FROM claims)"
+            ).rowcount
+            self._audit("remove", "entity", eid, claims=claims, orphans_removed=orphans)
+        return {"claims": claims, "orphans": orphans}
 
     def mark_no_match(self, eid: int) -> None:
         with self.db:
