@@ -17,6 +17,8 @@ All stores below are **local**, under `~/.local/share/interlock/<project>/`. Non
 | `candidates` | Possible matches waiting for a decision | *Personal* (names, descriptions) | Until the entity is confirmed or marked no match | Deleted at that point | ✓ deleted on confirm or no match |
 | `claims` | Links with source, record ID, dates, licence, confidence, review state | *Personal* | As long as the project | Deleted with the project or its entity | ✓ `project delete`; cascades from entities |
 | `reviews` | Audit log: adds, confirms, merges, claim reviews, exports | Actor `local-user`; details can include names | As long as the project | Deleted with the project; append-only otherwise (triggers) | ✓ |
+| `notes` | The user's own notes on an entity or a link | *Personal* (free text about people) | As long as the entity or link | Deleted with it (cascade), with `remove` and with the project; a merge moves notes to the kept entity. The audit log records that a note was added or deleted, not its text | ✓ |
+| App jobs | Suggest and mentions results waiting for decisions, held in memory by `interlock app` | *Personal* | While the app runs | Gone when it stops | ✓ |
 | `cache` | Wikidata, Companies House, Charity Commission and Parliament responses (bodies only; never request headers or keys) | *Personal* (public records) | 30 days, so registers stay current | Hard delete | ✓ swept every time the project opens |
 | Temp files | Text extracted from documents mid-run | Possibly | End of run | Deleted; swept on next run | ◌ |
 | Run logs | None yet: output goes to the terminal only | n/a | n/a | n/a | n/a |

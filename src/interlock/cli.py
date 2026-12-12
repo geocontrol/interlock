@@ -590,6 +590,14 @@ def view(port: int = typer.Option(0, help="Port to listen on (default: any free 
     serve(db, port=port, open_browser=not no_open, echo=typer.echo)
 
 
+@app.command("app")
+def app_cmd(port: int = typer.Option(0, help="Port to listen on (default: any free port)."),
+            no_open: bool = typer.Option(False, "--no-open", help="Don't open a browser.")):
+    """Open the local web app: overview, search, evidence, review queues, notes, graph and updates."""
+    from .app import serve
+    serve(port=port, open_browser=not no_open, echo=typer.echo)
+
+
 @app.command()
 def remove(entity: list[str] = typer.Argument(..., help="Entities to remove (name, ID or number)."),
            yes: bool = typer.Option(False, "--yes", help="Don't ask."),
@@ -671,27 +679,14 @@ def mentions(entity: Optional[list[str]] = typer.Option(None, "--entity", "-e", 
     if not orgs:
         fail("No organisations to look for. Add or seed some first.")
     typer.echo(f"Looking for {len(orgs)} organisations in the latest Commons register and the Lords register…")
-    found, warnings = src.mentions([o["name"] for o in orgs])
+    from .mentions import confirm_mentions, find_mentions, reject_mentions
+    results, warnings = find_mentions(store, src, orgs)
     for w in warnings:
         typer.secho(f"  warning: {w}", fg=typer.colors.YELLOW)
-    rejected = store.rejected_suggestions()
-    hits = 0
-    for org in orgs:
-        claims = []
-        rows = []
-        for c in found.get(org["name"], []):
-            member, other = (c.subject, c.object) if c.subject.scheme == "parl-member" else (c.object, c.subject)
-            if other.scheme != "parl-text" or (org["id"], other.scheme, other.value) in rejected:
-                if other.scheme != "parl-text" and store.entity_for_ref(other) != org["id"]:
-                    claims.append(c)  # e.g. a donor's company number: matched by ID, not name
-                    rows.append((member.label, c.predicate, other.label, c.quote or ""))
-                continue
-            claims.append(c)
-            rows.append((member.label, c.predicate, other.label, c.quote or ""))
-        if not rows:
-            continue
-        hits += 1
-        people = len({r[0] for r in rows})
+    hits = len(results)
+    for m in results:
+        org, rows = m.org, m.rows
+        people = m.people
         typer.secho(f"\n#{org['id']} {org['name']}: {len(rows)} register entr{'y' if len(rows) == 1 else 'ies'}, "
                     f"{people} MP{'s' if people != 1 else ''} or peer{'s' if people != 1 else ''}", bold=True)
         for who, pred, named, quote in rows[:8]:
@@ -705,19 +700,10 @@ def mentions(entity: Optional[list[str]] = typer.Option(None, "--entity", "-e", 
         if ans == "q":
             break
         if ans == "y":
-            # Only now are the entries stored, and the names as written merged into the organisation.
-            store.add_claims(claims)
-            texts = {store.entity_for_ref(o) for c in claims
-                     for o in (c.subject, c.object) if o.scheme == "parl-text"} - {None, org["id"]}
-            for tid in texts:
-                if store.entity(tid) is not None:
-                    store.merge(org["id"], tid, reason="mentions: confirmed register entries name this organisation")
-            typer.echo(f"   Added {len(claims)} entr{'y' if len(claims) == 1 else 'ies'} and merged them into #{org['id']}.")
+            n = confirm_mentions(store, org["id"], m.claims)
+            typer.echo(f"   Added {n} entr{'y' if n == 1 else 'ies'} and merged them into #{org['id']}.")
         elif ans == "n":
-            for c in claims:
-                for o in (c.subject, c.object):
-                    if o.scheme == "parl-text":
-                        store.reject_suggestion(org["id"], o)
+            reject_mentions(store, org["id"], m.claims)
             typer.echo("   Not added; won't be offered again.")
     if not hits:
         typer.echo("No register entries name these organisations.")

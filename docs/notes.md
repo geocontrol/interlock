@@ -194,3 +194,18 @@ The automated check couldn't read these pages. For each one, note the licence na
 ### Other
 - ~~Install the command and add the donations export~~: done 11 December (95,142 rows in `~/.local/share/interlock/datasets/`). The download in `~/Downloads` can be deleted if not needed.
 - Optional: ask the Electoral Commission what licence covers reuse of the donations register.
+
+## 12 December 2026 · A local web app
+
+`interlock app` opens one page in the browser for the whole project, so the review work no longer needs the terminal.
+
+- **Overview:** counts, board members shared between your organisations, people on two or more boards now, money links largest first, and control links around your organisations.
+- **Review:** name suggestions (runs `suggest` as a background job; tick the IDs that match, or "none of these"), organisations named in Parliament's registers (confirm or reject per organisation), possible duplicates (merge, or "not the same", which is remembered), and money links not yet reviewed.
+- **Entity and link panels:** every link with its source, record, dates, licence and quote; confirm or reject a link; your own notes on an entity or a link.
+- **Graph:** the existing viewer, inside the app. **Update data:** run `expand` with a depth, source and lookup limit, with progress. **History:** the audit log.
+- New `notes` table: deleted with its entity or link and with the project; merges move notes. The audit log records that a note was written, not its text.
+- Protections: 127.0.0.1 only, a random token in every path, the token again in a header for any change, Host and Origin checks, a script policy with no inline code, no request logging.
+- `mentions` logic moved to its own module so the CLI and the app share it. Found and fixed: an unknown job type could leave a stuck "running" job that blocked the project.
+- On the think-tanks project: the overview opens in 0.2 s; 352 duplicate suggestions, shown 50 at a time.
+- 102 tests.
+- Waiting on the user: the review queues are now in the app (Review tab).

@@ -77,6 +77,7 @@ interlock mentions [--review]              # MPs and peers whose registers name 
 interlock suggest                          # people who may be MPs, peers or political donors (by name: leads only)
 interlock suggest --review                 # confirm or reject each; confirmed IDs are followed by the next expand
 interlock boards --current                 # people on 2+ boards, counting only seats that haven't ended
+interlock app                              # local web app: overview, search, evidence, review queues, notes, graph, updates
 interlock view                             # the graph in your browser: filters, evidence, paths
 interlock view --export graph.html         # one self-contained page (holds personal data)
 interlock export ./out                     # entities.csv and claims.csv
@@ -131,7 +132,7 @@ Tests use made-up people and organisations and never touch the network: `pytest`
 - [docs/retention.md](docs/retention.md): retention schedule
 
 ## Status against the service rules
-Rules: `CLAUDE.md` (from baseline design v0.1). Status at 13:45, 11 December 2026. This is a local, single-user tool, so the account rules don't apply until there's a hosted version.
+Rules: `CLAUDE.md` (from baseline design v0.1). Status at 14:15, 12 December 2026. This is a local, single-user tool, so the account rules don't apply until there's a hosted version. `interlock app` is local too: 127.0.0.1 only, behind a random token, with no sign-in.
 
 | Rule | Status | Note |
 |---|---|---|
@@ -141,9 +142,9 @@ Rules: `CLAUDE.md` (from baseline design v0.1). Status at 13:45, 11 December 202
 | 1.3 Media and temp cleanup | n/a | No uploads or temp files yet (version 2 adds documents) |
 | 1.4 Data masking | partial | Tests and fixtures are synthetic by rule. No masking on screen: it's a local research tool |
 | 1.5 Cold storage archiving | n/a | Local tool; archiving a project means export plus delete |
-| 2.1 Audit log | partial | `reviews` table: append-only (enforced by triggers), written in the same transaction as each add, confirm, merge, claim review and export. Actor is `local-user`; no IP or device on a local tool |
+| 2.1 Audit log | partial | `reviews` table: append-only (enforced by triggers), written in the same transaction as each add, confirm, merge, claim review, note (that one was written, not its text), dismissal and export, from the CLI or the app. Actor is `local-user`; no IP or device on a local tool |
 | 2.2 Login alerts | n/a | No accounts in the local version; needed if it's hosted |
-| 2.3 Session timeouts | n/a | As 2.2 |
+| 2.3 Session timeouts | n/a | As 2.2. The app has no sessions: its token lasts until you stop it |
 | 2.4 Activity history | n/a | As 2.2 |
 
 Status values: ✓ met · partial · gap · n/a (with a reason).

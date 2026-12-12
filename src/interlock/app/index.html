@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Interlock</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <h1>Interlock</h1>
+  <label class="proj">Project
+    <select id="project" aria-label="Project"></select>
+  </label>
+  <span id="counts" class="counts"></span>
+  <span id="jobstatus" class="jobstatus" role="status" aria-live="polite"></span>
+</header>
+<p class="notice" role="note">Research working material: real people’s names and roles from public records. This is personal data. Each link is a lead to check at its source, not a finding. Keep it on this machine; don’t publish or post it.</p>
+<nav class="tabs" aria-label="Sections">
+  <button type="button" data-tab="overview" aria-current="page">Overview</button>
+  <button type="button" data-tab="review">Review</button>
+  <button type="button" data-tab="orgs">Your organisations</button>
+  <button type="button" data-tab="search">Search</button>
+  <button type="button" data-tab="graph">Graph</button>
+  <button type="button" data-tab="update">Update data</button>
+  <button type="button" data-tab="history">History</button>
+</nav>
+<div class="layout">
+  <main id="main" tabindex="-1"></main>
+  <aside id="detail" aria-label="Details" aria-live="polite" hidden></aside>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

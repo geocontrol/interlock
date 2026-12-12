@@ -82,6 +82,16 @@ CREATE TRIGGER IF NOT EXISTS reviews_no_update BEFORE UPDATE ON reviews
   BEGIN SELECT RAISE(ABORT, 'reviews is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS reviews_no_delete BEFORE DELETE ON reviews
   BEGIN SELECT RAISE(ABORT, 'reviews is append-only'); END;
+CREATE TABLE IF NOT EXISTS notes (
+  id INTEGER PRIMARY KEY,
+  entity_id INTEGER REFERENCES entities(id) ON DELETE CASCADE,
+  claim_id INTEGER REFERENCES claims(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  CHECK ((entity_id IS NULL) <> (claim_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS notes_entity ON notes(entity_id);
+CREATE INDEX IF NOT EXISTS notes_claim ON notes(claim_id);
 CREATE TABLE IF NOT EXISTS cache (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -98,7 +108,7 @@ class Store:
     def __init__(self, path: Path):
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(path)
+        self.db = sqlite3.connect(path, timeout=30)  # the app and a background job may write at once
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
@@ -272,6 +282,43 @@ class Store:
             out.add((r["target_id"], d["scheme"], d["value"]))
         return out
 
+    # ---- notes -------------------------------------------------------
+    def add_note(self, text: str, entity_id: int | None = None, claim_id: int | None = None) -> int:
+        """The user's own note on an entity or a link. Deleted with it."""
+        text = text.strip()
+        if not text:
+            raise ValueError("A note needs some text.")
+        if (entity_id is None) == (claim_id is None):
+            raise ValueError("A note belongs to one entity or one link.")
+        with self.db:
+            cur = self.db.execute("INSERT INTO notes (entity_id, claim_id, text, created_at) VALUES (?, ?, ?, ?)",
+                                  (entity_id, claim_id, text, now()))
+            self._audit("note_added", "entity" if entity_id else "claim", entity_id or claim_id,
+                        note=cur.lastrowid)
+        return cur.lastrowid
+
+    def notes(self, entity_id: int | None = None, claim_id: int | None = None) -> list[sqlite3.Row]:
+        if entity_id is not None:
+            return self.db.execute("SELECT * FROM notes WHERE entity_id = ? ORDER BY id", (entity_id,)).fetchall()
+        return self.db.execute("SELECT * FROM notes WHERE claim_id = ? ORDER BY id", (claim_id,)).fetchall()
+
+    def delete_note(self, note_id: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+            self._audit("note_deleted", "note", note_id)
+
+    # ---- dismissed duplicate suggestions ------------------------------
+    def dismiss_duplicate(self, a: int, b: int) -> None:
+        """A person says entities a and b are not the same; don't suggest them again."""
+        with self.db:
+            self._audit("duplicate_dismissed", "entity", min(a, b), other=max(a, b))
+
+    def dismissed_duplicates(self) -> set[frozenset[int]]:
+        out = set()
+        for r in self.db.execute("SELECT target_id, detail FROM reviews WHERE action = 'duplicate_dismissed'"):
+            out.add(frozenset((r["target_id"], json.loads(r["detail"])["other"])))
+        return out
+
     def remove_entity(self, eid: int) -> dict[str, int]:
         """Hard-delete an entity, its IDs, candidates and links, then any entities left with
         no links that a source found (not ones you added or seeded). The audit entry holds
@@ -303,6 +350,7 @@ class Store:
             self.db.execute(
                 f"UPDATE OR IGNORE claims SET {col} = ? WHERE {col} = ?", (keep, drop)
             )
+        self.db.execute("UPDATE notes SET entity_id = ? WHERE entity_id = ?", (keep, drop))
         self.db.execute("DELETE FROM entities WHERE id = ?", (drop,))
         self._audit("merge", "entity", keep, merged=drop)
 

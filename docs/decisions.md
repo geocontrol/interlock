@@ -16,5 +16,7 @@
 
 11. **A research tool, not a publishing tool** (11 December). Interlock researches real people by name; its graphs, viewer and exports are personal data and working material for the researcher. It doesn't publish or host graphs. Anything published from the research is checked at source and goes through a lawful basis, a DPIA for shared or hosted use, and editorial or legal review. This answers open question 7 in `brainstorm.md`.
 
+12. **A local web app, not a hosted one** (12 December). `interlock app` puts the project, the review queues (suggest, mentions, duplicates, links), notes and the graph in one browser page. It answers only on 127.0.0.1 under a random token; changes also need the token in a request header, and requests from any other host or origin are refused, so another website open in the same browser can't read or change the data. Long lookups run as background jobs, one per project at a time. Adding names, seeding and resolving stay on the command line for now. Hosting it for others would need sign-in, the account rules (2.2 to 2.4) and a DPIA first.
+
 ## Still to decide
 See the open questions in `brainstorm.md`.
